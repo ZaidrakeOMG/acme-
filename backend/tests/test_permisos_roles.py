@@ -245,15 +245,17 @@ async def test_catalogo_tiene_los_20_tipos_mas_los_de_cada_modulo(cliente, auth)
 
 
 async def test_umbral_por_tenant_dentro_de_rango(cliente, auth, datos):
-    h = await auth(AE)
-    fuera = await cliente.put("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=h, json={"umbral_valor": 5})
+    assert (await cliente.put("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=await auth(AE), json={"umbral_valor": 75})).status_code == 403
+    h = await auth(SA)
+    ambito = {"tenant_id": str(datos["tenant"])}
+    fuera = await cliente.put("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=h, params=ambito, json={"umbral_valor": 5})
     assert fuera.status_code == 422 and fuera.json()["codigo"] == "UMBRAL_FUERA_DE_RANGO"
-    ok = await cliente.put("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=h, json={"umbral_valor": 75, "canales": ["email"]})
+    ok = await cliente.put("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=h, params=ambito, json={"umbral_valor": 75, "canales": ["email"]})
     assert ok.status_code == 200 and float(ok.json()["umbral_valor"]) == 75 and ok.json()["personalizada"]
     # El otro tenant conserva el default.
     otro = (await cliente.get("/api/alertas/configuracion", headers=await auth("admin.otro@acma.dev"))).json()
     assert float(next(a for a in otro if a["clave"] == "PRESUPUESTO_ALERTA_1")["umbral_valor"]) == 70
-    rest = await cliente.delete("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=h)
+    rest = await cliente.delete("/api/alertas/configuracion/PRESUPUESTO_ALERTA_1", headers=h, params=ambito)
     assert float(rest.json()["umbral_valor"]) == 70 and not rest.json()["personalizada"]
 
 
@@ -268,37 +270,41 @@ async def test_solo_superadmin_modifica_default_del_catalogo(cliente, auth):
 # -------------------------------------------------------------- configuración
 
 async def test_configuracion_clave_valor_y_permisos(cliente, auth, datos):
-    h = await auth(AP)
-    r = await cliente.put("/api/configuracion/prestador/minuta.requiere_validacion", headers=h, json={"valor": True})
+    assert (await cliente.put("/api/configuracion/prestador/minuta.requiere_validacion", headers=await auth(AP), json={"valor": True})).status_code == 403
+    h = await auth(SA)
+    ambito = {"prestador_id": str(datos["prestador"])}
+    r = await cliente.put("/api/configuracion/prestador/minuta.requiere_validacion", headers=h, params=ambito, json={"valor": True})
     assert r.status_code == 200 and r.json()["valor"] is True
-    assert (await cliente.put("/api/configuracion/prestador/Clave Invalida", headers=h, json={"valor": 1})).status_code == 422
-    permisos = await cliente.put("/api/configuracion/permisos-tecnico", headers=h, json={"valores": {"ver_costo_refacciones": True}})
+    assert (await cliente.put("/api/configuracion/prestador/Clave Invalida", headers=h, params=ambito, json={"valor": 1})).status_code == 422
+    permisos = await cliente.put("/api/configuracion/permisos-tecnico", headers=h, params=ambito, json={"valores": {"ver_costo_refacciones": True}})
     assert next(p for p in permisos.json() if p["clave"] == "ver_costo_refacciones")["habilitado"] is True
-    malo = await cliente.put("/api/configuracion/permisos-tecnico", headers=h, json={"valores": {"inventado": True}})
+    malo = await cliente.put("/api/configuracion/permisos-tecnico", headers=h, params=ambito, json={"valores": {"inventado": True}})
     assert malo.status_code == 422
     # Permiso por despachador y cliente (§6.8.3b).
     desp = (await cliente.get("/api/usuarios", headers=h, params={"rol": "despachador", "q": "daniel"})).json()[0]
-    especifico = await cliente.put("/api/configuracion/permisos-despachador", headers=h, json={
+    especifico = await cliente.put("/api/configuracion/permisos-despachador", headers=h, params=ambito, json={
         "despachador_id": desp["id"], "tenant_id": str(datos["tenant"]), "valores": {"forzar_severidad": True}})
     assert next(p for p in especifico.json() if p["clave"] == "forzar_severidad")["habilitado"] is True
     propios = (await cliente.get("/api/configuracion/permisos-despachador", headers=await auth(DES),
                                  params={"tenant_id": str(datos["tenant"])})).json()
     assert next(p for p in propios if p["clave"] == "forzar_severidad")["habilitado"] is True
-    base = (await cliente.get("/api/configuracion/permisos-despachador", headers=h)).json()
+    base = (await cliente.get("/api/configuracion/permisos-despachador", headers=h, params=ambito)).json()
     assert next(p for p in base if p["clave"] == "forzar_severidad")["habilitado"] is False
 
 
 async def test_logo_de_prestador(cliente, auth, datos):
-    h = await auth(AP)
+    h = await auth(SA)
+    prohibido = await cliente.post(f"/api/prestadores/{datos['prestador']}/logo", headers=await auth(AP), files={"archivo": ("logo.png", b"x", "image/png")})
+    assert prohibido.status_code == 403
     r = await cliente.post(f"/api/prestadores/{datos['prestador']}/logo", headers=h,
                            files={"archivo": ("logo.png", b"\x89PNG\r\n\x1a\nfalso", "image/png")})
     assert r.status_code == 200 and r.json()["logo_key"].startswith(f"prestadores/{datos['prestador']}/logo-")
     malo = await cliente.post(f"/api/prestadores/{datos['prestador']}/logo", headers=h,
                               files={"archivo": ("logo.exe", b"MZ", "application/octet-stream")})
     assert malo.status_code == 422
-    ajeno = await cliente.post(f"/api/prestadores/{datos['otro_prestador']}/logo", headers=h,
+    ajeno = await cliente.post(f"/api/prestadores/{datos['otro_prestador']}/logo", headers=await auth(AP),
                                files={"archivo": ("logo.png", b"x", "image/png")})
-    assert ajeno.status_code == 404
+    assert ajeno.status_code == 403
 
 
 async def test_contrato_vincula_cliente_y_reutiliza_relacion(cliente, auth, datos):
