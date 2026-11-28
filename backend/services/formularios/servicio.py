@@ -743,8 +743,8 @@ async def eliminar_evidencia(db: AsyncSession, actor: Actor, r: FormularioRespue
 
 async def guardar_catalogo_personalizado(db: AsyncSession, actor: Actor, datos: CatalogoPersonalizadoEntrada, request: Request,
                                          existente: CatalogoPersonalizado | None, prestador_id: UUID | None) -> CatalogoPersonalizado:
-    if actor.rol not in ROLES_DISENO:
-        raise prohibido("Solo el admin del prestador gestiona catálogos personalizados")
+    if not actor.es_superadmin:
+        raise prohibido("Solo superadmin gestiona catálogos personalizados")
     p = prestador_de(actor, prestador_id)
     if p is None:
         raise ErrorAPI(422, "PRESTADOR_REQUERIDO", "Indica prestador_id")
@@ -752,6 +752,19 @@ async def guardar_catalogo_personalizado(db: AsyncSession, actor: Actor, datos: 
     c = existente or CatalogoPersonalizado(prestador_id=p)
     if existente and existente.prestador_id != p:
         raise no_encontrado("Catálogo")
+    if existente and (existente.tenant_id != datos.tenant_id or existente.clave != datos.clave):
+        raise ErrorAPI(422, "ALCANCE_INMUTABLE", "No se puede cambiar el cliente ni la clave de un catálogo existente")
+    valores = [o.valor for o in datos.opciones]
+    if len(valores) != len(set(valores)):
+        raise ErrorAPI(422, "OPCION_DUPLICADA", "Las claves de opciones deben ser únicas")
+    if any(o.padre_valor and (o.padre_valor not in valores or o.padre_valor == o.valor) for o in datos.opciones):
+        raise ErrorAPI(422, "OPCION_PADRE_INVALIDA", "La opción padre debe existir y ser diferente")
+    duplicado = select(CatalogoPersonalizado.id).where(CatalogoPersonalizado.prestador_id == p,
+        CatalogoPersonalizado.tenant_id == datos.tenant_id, CatalogoPersonalizado.clave == datos.clave)
+    if existente:
+        duplicado = duplicado.where(CatalogoPersonalizado.id != existente.id)
+    if (await db.execute(duplicado)).first():
+        raise ErrorAPI(409, "CATALOGO_DUPLICADO", "Ya existe un catálogo con esa clave en este ámbito")
     c.nombre, c.clave, c.tenant_id = datos.nombre, datos.clave, datos.tenant_id
     db.add(c)
     await db.flush()
