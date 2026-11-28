@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { MODULOS, puedeAccederModulo } from './config/modulos'
 import { useAuth } from './contexts/AuthContext'
@@ -108,6 +108,16 @@ function SinPermiso() {
   )
 }
 
+function AbrirFolioAviso() {
+  const { usuario } = useAuth()
+  const { folioId } = useParams()
+  if (!usuario || !folioId) return <SinPermiso />
+  const acceso = (id: string) => puedeAccederModulo(usuario.rol, id, usuario.modulos_habilitados)
+  if (acceso('app_campo') && ['tecnico', 'operador', 'admin_un'].includes(usuario.rol)) return <Navigate replace to={'/campo/folio/' + folioId} />
+  if (acceso('folios')) return <Navigate replace to={'/folios/' + folioId} />
+  return <SinPermiso />
+}
+
 export function App() {
   const { usuario, cargando, esperandoConexion, reintentarSesion } = useAuth()
   const { pathname } = useLocation()
@@ -168,6 +178,7 @@ export function App() {
         <Route path="formularios/plantillas" element={acceso('formularios') ? (['superadmin', 'admin_prestador', 'mesa_control'].includes(usuario.rol) ? <Plantillas /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="formularios/constructor/:formularioId?" element={acceso('formularios') ? (['superadmin', 'admin_prestador', 'mesa_control'].includes(usuario.rol) ? <Constructor /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="formularios/llenar/:formularioId" element={acceso('mis_formularios') ? (<Llenar />) : <SinPermiso />} />
+        <Route path="folio-aviso/:folioId" element={<AbrirFolioAviso />} />
         <Route path="folios/nuevo" element={acceso('folios') ? (ROLES_CAPTURA.includes(usuario.rol) ? <CapturaFolio /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="folios/aprobaciones" element={acceso('folios') ? (ROLES_APROBADOR.includes(usuario.rol) ? <Aprobaciones /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="folios/:folioId" element={acceso('folios') ? (<FolioDetalle />) : <SinPermiso />} />

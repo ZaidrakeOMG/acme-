@@ -69,6 +69,7 @@ async function entrar(rol: Rol, ruta: string, rutas: Parameters<typeof simularAp
     'GET /api/auth/yo': () => ({ json: perfil(rol, { tenant_id: esTenant ? T : null, prestador_id: esTenant ? null : 'p1', ...extra }) }),
     'GET /api/notificaciones/no-leidas': () => ({ json: { no_leidas: 0 } }),
     'GET /api/contratos': () => ({ json: [contrato] }),
+    'GET /api/prestadores': () => ({ json: [{ id: 'p1', razon_social: 'Prestador Demo', estado: 'activo' }] }),
     'GET /api/tenants': () => ({ json: [{ id: T, razon_social: 'Cliente Demo', rfc: 'CDE200101XY2', estado: 'activo', pais: 'MX', moneda: 'MXN', zona_horaria: 'America/Mexico_City', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', version_hash: null }] }),
     ...rutas,
   })
@@ -77,8 +78,8 @@ async function entrar(rol: Rol, ruta: string, rutas: Parameters<typeof simularAp
 }
 
 describe('Contrato, SLA y penalizaciones', () => {
-  it('el Admin prestador configura el SLA por severidad con su unidad y la iguala del contrato', async () => {
-    const llamadas = await entrar('admin_prestador', '/contratos', {
+  it('el Superadmin configura el SLA por severidad con su unidad y la iguala del contrato', async () => {
+    const llamadas = await entrar('superadmin', '/contratos', {
       [`PATCH /api/contratos/${CONTRATO}`]: (cuerpo) => ({ json: { ...contrato, ...(cuerpo as object) } }),
     })
     await screen.findByRole('heading', { name: 'Contratos y SLAs' })
@@ -240,10 +241,12 @@ describe('Configuración central de alertas', () => {
   ]
 
   it('edita el umbral propio con validación de rango y no activa las de Fase 2', async () => {
-    const llamadas = await entrar('admin_prestador', '/alertas', {
+    const llamadas = await entrar('superadmin', '/alertas', {
       'GET /api/alertas/configuracion': () => ({ json: catalogo }),
       'PUT /api/alertas/configuracion/SLA_RESPUESTA_EN_RIESGO': (cuerpo) => ({ json: { ...efectiva(), ...(cuerpo as object), personalizada: true } }),
     })
+    await screen.findByRole('option', { name: 'Prestador · Prestador Demo' })
+    await userEvent.selectOptions(screen.getByLabelText('Ámbito'), 'p:p1')
     const tabla = await screen.findByTestId('catalogo-alertas', {}, { timeout: 5000 })
     expect(await within(tabla).findByText('SLA_RESPUESTA_EN_RIESGO')).toBeInTheDocument()
     // La de Fase 2 se ve etiquetada en su columna.
@@ -268,7 +271,9 @@ describe('Configuración central de alertas', () => {
   })
 
   it('la alerta de Fase 2 no se puede activar desde el formulario', async () => {
-    await entrar('admin_prestador', '/alertas', { 'GET /api/alertas/configuracion': () => ({ json: catalogo }) })
+    await entrar('superadmin', '/alertas', { 'GET /api/alertas/configuracion': () => ({ json: catalogo }) })
+    await screen.findByRole('option', { name: 'Prestador · Prestador Demo' })
+    await userEvent.selectOptions(screen.getByLabelText('Ámbito'), 'p:p1')
     const tabla = await screen.findByTestId('catalogo-alertas', {}, { timeout: 5000 })
     const user = userEvent.setup()
     await user.click(await within(tabla).findByRole('button', { name: 'Ver' }))
@@ -278,12 +283,14 @@ describe('Configuración central de alertas', () => {
     expect(within(form).getByLabelText(/Alerta activa/)).toBeDisabled()
   })
 
-  it('las escalaciones muestran desde qué alerta se miden y el prestador cambia la cadena', async () => {
-    const llamadas = await entrar('admin_prestador', '/alertas?vista=escalaciones', {
+  it('las escalaciones muestran desde qué alerta se miden y el Superadmin cambia la cadena', async () => {
+    const llamadas = await entrar('superadmin', '/alertas?vista=escalaciones', {
       'GET /api/alertas/configuracion': () => ({ json: catalogo }),
       'GET /api/alertas/escalaciones': () => ({ json: [catalogo[2]] }),
       'PUT /api/alertas/escalaciones': (cuerpo) => ({ json: { ...catalogo[2]!, ...(cuerpo as object) } }),
     })
+    await screen.findByRole('option', { name: 'Prestador · Prestador Demo' })
+    await userEvent.selectOptions(screen.getByLabelText('Ámbito'), 'p:p1')
     const tabla = await screen.findByTestId('escalaciones-alertas', {}, { timeout: 5000 })
     expect(await within(tabla).findByText('COTIZACION_ESCALADA_DIRECCION')).toBeInTheDocument()
     expect(within(tabla).getByText('COTIZACION_SIN_RESPUESTA')).toBeInTheDocument()

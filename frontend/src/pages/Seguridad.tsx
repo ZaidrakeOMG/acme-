@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { FotoPerfil } from '../components/FotoPerfil'
+import { SelectorApariencia } from '../components/SelectorApariencia'
 import { Aviso, Boton, Campo, Encabezado, Tarjeta } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
 import { api, mensajeDeError } from '../services/api'
@@ -26,7 +28,9 @@ export function Seguridad() {
 
   return (
     <div className="space-y-6">
-      <Encabezado titulo="Mi seguridad" descripcion="Verificación en dos pasos y contraseña." />
+      <Encabezado titulo="Configuración de mi cuenta" descripcion="Fotografía, apariencia, verificación en dos pasos y contraseña." />
+      <FotoPerfil />
+      <SelectorApariencia />
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
 
       <Tarjeta titulo="Verificación en dos pasos (TOTP)">

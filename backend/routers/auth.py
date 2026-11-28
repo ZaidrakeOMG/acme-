@@ -1,7 +1,10 @@
 """Autenticación: login en dos pasos con MFA, refresh rotativo, logout y perfil."""
 import uuid
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Request, Response, UploadFile, File
+from starlette.concurrency import run_in_threadpool
+from services import foto_perfil_service, auditoria
+from core.errors import solicitud_invalida
 
 from core import cookies
 from core.dependencias import DB, ActorActual
@@ -72,9 +75,34 @@ async def logout(actor: ActorActual, request: Request, respuesta: Response, db: 
 
 @router.get("/yo", response_model=PerfilConTema, summary="Perfil del usuario actual",
             description="Datos del usuario autenticado y colores de su prestador.")
-async def yo(actor: ActorActual, db: DB) -> PerfilConTema:
+async def yo(actor: ActorActual, db: DB, respuesta: Response) -> PerfilConTema:
     usuario = await db.get(Usuario, actor.id)
-    return PerfilConTema(**svc.perfil(usuario), tema=await svc.tema_del_usuario(db, usuario))
+    respuesta.headers["Cache-Control"] = "private, no-store"
+    return PerfilConTema(**svc.perfil(usuario), tema=await svc.tema_del_usuario(db, usuario),
+                         foto_perfil=await foto_perfil_service.obtener(db, actor))
+
+
+@router.put("/yo/foto", response_model=Mensaje, summary="Cambiar mi fotografía")
+async def guardar_foto(actor: ActorActual, db: DB, request: Request, archivo: UploadFile = File(...)):
+    try:
+        datos = await archivo.read(foto_perfil_service.MAX_ARCHIVO + 1)
+        if len(datos) > foto_perfil_service.MAX_ARCHIVO:
+            raise solicitud_invalida("La fotografía debe pesar menos de 5 MB.")
+        imagen = await run_in_threadpool(foto_perfil_service.normalizar, datos)
+        await foto_perfil_service.guardar(db, actor, imagen)
+        await auditoria.registrar_actor(db, actor, "auth.foto_perfil_actualizada", request, recurso_tipo="usuario", recurso_id=actor.id)
+        await db.commit()
+        return Mensaje(mensaje="Fotografía actualizada")
+    finally:
+        await archivo.close()
+
+
+@router.delete("/yo/foto", response_model=Mensaje, summary="Eliminar mi fotografía")
+async def eliminar_foto(actor: ActorActual, db: DB, request: Request):
+    await foto_perfil_service.eliminar(db, actor)
+    await auditoria.registrar_actor(db, actor, "auth.foto_perfil_eliminada", request, recurso_tipo="usuario", recurso_id=actor.id)
+    await db.commit()
+    return Mensaje(mensaje="Fotografía eliminada")
 
 
 @router.post("/cambiar-contrasena", response_model=Mensaje, summary="Cambiar contraseña",

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "893785975700",
+    "project_id": "acma-cc679",
+    "storage_bucket": "acma-cc679.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:893785975700:android:11b306b76276ffa4bbfd81",
+        "android_client_info": {
+          "package_name": "com.acmaunai.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCItQX1fTpbKyyTbfCY7XImX1yO6wx6z4A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

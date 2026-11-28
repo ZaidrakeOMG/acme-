@@ -1,6 +1,10 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +15,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'configuracion_acma.dart';
+import 'firebase_options.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,16 +71,81 @@ class VistaAcma extends StatefulWidget {
 
 class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
   Uri? _origen = ConfiguracionAcma.url;
+  Future<bool>? _firebase;
+  bool _registrandoPush = false;
+  StreamSubscription<String>? _tokenSub;
+  StreamSubscription<RemoteMessage>? _mensajeSub, _abrirSub;
+  String? _folioPendiente;
+
+  Future<bool> _iniciarFirebase() async {
+    if (!Platform.isAndroid || !DefaultFirebaseOptions.configurado) return false;
+    try {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      _tokenSub = FirebaseMessaging.instance.onTokenRefresh.listen((_) => unawaited(_registrarPush()));
+      _mensajeSub = FirebaseMessaging.onMessage.listen((m) {
+        if (!mounted) return;
+        final n = m.notification;
+        if (n == null) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(n.title ?? 'Aviso ACMA'),
+          action: SnackBarAction(label: 'Abrir', onPressed: () => _abrirPush(m)),
+        ));
+      });
+      _abrirSub = FirebaseMessaging.onMessageOpenedApp.listen(_abrirPush);
+      final inicial = await FirebaseMessaging.instance.getInitialMessage();
+      if (inicial != null) _folioPendiente = _idFolio(inicial);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  String? _idFolio(RemoteMessage m) {
+    final id = m.data['folio_id'];
+    return id is String && RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(id) ? id : null;
+  }
+
+  void _abrirPush(RemoteMessage m) {
+    _folioPendiente = _idFolio(m);
+    unawaited(_abrirFolioPendiente());
+  }
+
+  Future<void> _abrirFolioPendiente() async {
+    final id = _folioPendiente; final c = _controlador; final base = _origen;
+    if (id == null || c == null || base == null) return;
+    final actual = Uri.tryParse(await c.currentUrl() ?? '');
+    if (actual == null || !ConfiguracionAcma.mismoOrigen(base, actual)) return;
+    _folioPendiente = null;
+    await c.loadRequest(base.resolve('/folio-aviso/$id'));
+  }
+
+  Future<void> _registrarPush() async {
+    if (_registrandoPush || !Platform.isAndroid) return;
+    _registrandoPush = true;
+    try {
+      if (!await (_firebase ??= _iniciarFirebase())) {
+        _firebase = null;
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      var estado = await Permission.notification.status;
+      if (!estado.isGranted && !(prefs.getBool('acma.push.permiso.solicitado') ?? false)) {
+        await prefs.setBool('acma.push.permiso.solicitado', true);
+        estado = await Permission.notification.request();
+      }
+      if (!estado.isGranted) return;
+      final token = await FirebaseMessaging.instance.getToken();
+      final c = _controlador; final base = _origen;
+      if (token == null || c == null || base == null) return;
+      final actual = Uri.tryParse(await c.currentUrl() ?? '');
+      if (actual == null || !ConfiguracionAcma.mismoOrigen(base, actual)) return;
+      await c.runJavaScript("window.dispatchEvent(new CustomEvent('acma:token-push', {detail:{token:${jsonEncode(token)}}}));");
+      await _abrirFolioPendiente();
+    } catch (_) { /* Permiso o red no disponibles; sin repetir el diálogo. */ }
+    finally { _registrandoPush = false; }
+  }
   WebViewController? _controlador;
   int _progreso = 0;
   bool _fallo = false;
   String _detalle = 'No se pudo conectar con ACMA';
-  // En Android se solicitan al abrir la APK, antes de mostrar la WebView.
-  // Nunca supone autorización: el SO puede denegar ambos permisos.
-  bool? _permisosAndroidOk;
-  bool _revisandoPermisos = false;
-  String? _errorPermisosAndroid;
-
   @override
   void initState() {
     super.initState();
@@ -89,48 +159,6 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
         // no debe exponer ni permitir cambiar el servidor de ACMA.
         _detalle = 'No fue posible iniciar la vista web de ACMA.';
       }
-    }
-    if (Platform.isAndroid) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_comprobarPermisosAndroid(solicitar: true));
-      });
-    }
-  }
-
-  Future<void> _comprobarPermisosAndroid({bool solicitar = false}) async {
-    if (!Platform.isAndroid || !mounted || _revisandoPermisos) return;
-    setState(() {
-      _revisandoPermisos = true;
-      _errorPermisosAndroid = null;
-    });
-    try {
-      var notificaciones = await Permission.notification.status;
-      if (solicitar && !notificaciones.isGranted) {
-        notificaciones = await Permission.notification.request();
-      }
-      var ubicacion = await Permission.locationWhenInUse.status;
-      if (solicitar && !ubicacion.isGranted) {
-        ubicacion = await Permission.locationWhenInUse.request();
-      }
-      if (!mounted) return;
-      setState(() {
-        _permisosAndroidOk = notificaciones.isGranted && ubicacion.isGranted;
-        if (_permisosAndroidOk != true) {
-          _errorPermisosAndroid =
-              'ACMA necesita el permiso de notificaciones y de ubicación. '
-              'Autorízalos desde Android o abre Ajustes para concederlos.';
-        }
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _permisosAndroidOk = false;
-        _errorPermisosAndroid =
-            'No fue posible comprobar los permisos. Revísalos desde '
-            'Ajustes de Android y vuelve a intentarlo.';
-      });
-    } finally {
-      if (mounted) setState(() => _revisandoPermisos = false);
     }
   }
 
@@ -146,7 +174,8 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       final estado = await Permission.notification.status;
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
-        'window.__acmaAppVersion = "0.1.7";',
+        'window.__acmaGpsNativoDisponible = true;'
+        'window.__acmaAppVersion = "0.1.9";',
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
@@ -188,6 +217,12 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
     // JavaScriptChannel para el permiso NATIVO de notificaciones Android.
     // El navegador WebView normalmente no expone Notification.requestPermission.
     // Nunca responder a sitios o marcos ajenos al dominio HTTPS de ACMA.
+    final puentePush = controller.addJavaScriptChannel('AcmaPush', onMessageReceived: (mensaje) {
+      unawaited(() async {
+        final actual = Uri.tryParse(await controller.currentUrl() ?? '');
+        if (actual != null && ConfiguracionAcma.mismoOrigen(origen, actual) && mensaje.message == 'registrar') await _registrarPush();
+      }());
+    });
     final puentePermisos = controller.addJavaScriptChannel(
       'AcmaPermisos',
       onMessageReceived: (mensaje) {
@@ -199,6 +234,28 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
           }
           if (mensaje.message == 'abrir_ajustes') {
             await openAppSettings();
+            return;
+          }
+          if (mensaje.message == 'consultar_ubicacion' ||
+              mensaje.message == 'solicitar_ubicacion') {
+            bool autorizado = false;
+            bool servicioActivo = false;
+            try {
+              var permiso = await Permission.locationWhenInUse.status;
+              if (mensaje.message == 'solicitar_ubicacion' && !permiso.isGranted) {
+                permiso = await Permission.locationWhenInUse.request();
+              }
+              autorizado = permiso.isGranted;
+              servicioActivo = (await Permission.locationWhenInUse.serviceStatus).isEnabled;
+            } catch (_) { /* No se simula autorización. */ }
+            try {
+              final actual = Uri.tryParse(await controller.currentUrl() ?? '');
+              if (actual == null || !ConfiguracionAcma.mismoOrigen(origen, actual)) return;
+              await controller.runJavaScript(
+                "window.dispatchEvent(new CustomEvent('acma:estado-gps', "
+                "{detail:{autorizado:$autorizado,servicioActivo:$servicioActivo}}));",
+              );
+            } catch (_) { /* El usuario pudo cambiar de pantalla. */ }
             return;
           }
           final consultar = mensaje.message == 'consultar_notificaciones';
@@ -288,29 +345,37 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       _progreso = 0;
     });
     // El puente tiene que estar listo ANTES de cargar la página de login.
-    unawaited(puentePermisos.then((_) => controller.loadRequest(origen)));
+    unawaited(Future.wait([puentePermisos, puentePush]).then((_) => controller.loadRequest(origen)));
   }
 
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state != AppLifecycleState.resumed) return;
-    if (Platform.isAndroid) {
-      unawaited(_comprobarPermisosAndroid());
-    }
     final controlador = _controlador;
     if (controlador == null) return;
-    // No recargamos la WebView: se perderían formularios sin guardar.
-    // React reintenta restaurar la cookie segura cuando la app vuelve al primer plano.
-    unawaited(controlador.runJavaScript(
-      "window.dispatchEvent(new Event('acma:resume'));",
-    ).catchError((_) {}));
+    // Mantener la misma WebView conserva formularios sin guardar. La pausa
+    // detiene GPS aunque Android no notifique visibilitychange al documento.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(() async {
+        await _publicarNotificacionesEnWeb();
+        try { await controlador.runJavaScript("window.dispatchEvent(new Event('acma:resume'));"); }
+        catch (_) { /* WebView todavía no disponible. */ }
+      }());
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(controlador.runJavaScript(
+        "window.dispatchEvent(new Event('acma:pause'));",
+      ).catchError((_) {}));
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_tokenSub?.cancel());
+    unawaited(_mensajeSub?.cancel());
+    unawaited(_abrirSub?.cancel());
     super.dispose();
   }
 
@@ -345,75 +410,6 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (Platform.isAndroid && _permisosAndroidOk != true) {
-      return Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.verified_user_outlined,
-                        color: Color(0xFF047857), size: 64),
-                    const SizedBox(height: 20),
-                    const Text('Permisos necesarios para ACMA',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Al iniciar ACMA debes autorizar las notificaciones y '
-                      'la ubicación del teléfono. Son necesarias para '
-                      'utilizar esta aplicación. No se puede omitir este paso.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'La ubicación se comparte con supervisores autorizados '
-                      'solo después de iniciar sesión y activar el rastreo. '
-                      'No se obtiene ubicación con la app cerrada.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Color(0xFF62748E)),
-                    ),
-                    if (_errorPermisosAndroid != null) ...[
-                      const SizedBox(height: 18),
-                      Text(_errorPermisosAndroid!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFF9C4219))),
-                    ],
-                    const SizedBox(height: 24),
-                    if (_revisandoPermisos)
-                      const CircularProgressIndicator()
-                    else ...[
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          icon: const Icon(Icons.shield_outlined),
-                          onPressed: () => unawaited(
-                              _comprobarPermisosAndroid(solicitar: true)),
-                          label: const Text('Autorizar ubicación y notificaciones'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.settings_outlined),
-                          onPressed: () => unawaited(openAppSettings()),
-                          label: const Text('Abrir ajustes de permisos'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
     if (_controlador == null) {
       return Scaffold(
         body: SafeArea(child: Center(child: Padding(

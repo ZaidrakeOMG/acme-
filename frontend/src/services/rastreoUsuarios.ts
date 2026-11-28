@@ -41,7 +41,30 @@ export interface UsuarioRastreable {
   precision_m: number | null
   ultima_at: string | null
   ultimo_acceso_at: string | null
+  zona_nombre?: string | null
+  zona_estado?: 'dentro' | 'posible' | 'fuera' | 'precision_insuficiente' | 'sin_zonas' | null
 }
 
 export const listarUsuariosRastreo = () =>
   api<UsuarioRastreable[]>('/operacion/usuarios-rastreo')
+
+
+export interface ZonaGps {
+  id: string
+  nombre: string
+  lat: number
+  lng: number
+  radio_m: number
+  activa: boolean
+  tenant_id: string | null
+  prestador_id: string | null
+}
+export const listarZonasGps = () => api<ZonaGps[]>('/operacion/zonas-gps')
+export function textoZona(u: UsuarioRastreable): string {
+  if (!u.gps_activo) return 'Sin ubicación reciente'
+  if (u.zona_estado === 'dentro') return u.zona_nombre ?? 'Dentro de zona'
+  if (u.zona_estado === 'posible') return 'Posible: ' + u.zona_nombre
+  if (u.zona_estado === 'sin_zonas') return 'Sin zonas configuradas'
+  if (u.zona_estado === 'precision_insuficiente') return 'Precisión insuficiente'
+  return u.zona_estado === 'fuera' ? 'Fuera de zonas registradas' : ''
+}

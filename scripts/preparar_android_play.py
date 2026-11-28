@@ -14,7 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 GRADLE = ROOT / "mobile_flutter/android/app/build.gradle.kts"
 KEY_PROPERTIES = ROOT / "mobile_flutter/android/key.properties"
-ID_PREDETERMINADO = "com.zaidrakeomg.acma"
+ID_PREDETERMINADO = "com.acmaunai.app"
 ID_VALIDO = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){2,}")
 
 DECLARACION_CLAVES = """// ACMA_PLAYSTORE_RELEASE
@@ -41,7 +41,7 @@ BLOQUE_FIRMA = """    signingConfigs {
 
 def preparar_gradle(contenido: str, identificador: str) -> str:
     if not ID_VALIDO.fullmatch(identificador) or identificador.startswith("com.example."):
-        raise ValueError("Identificador Android inválido; debe ser único (p. ej. com.zaidrakeomg.acma).")
+        raise ValueError("Identificador Android inválido; debe ser único (p. ej. com.acmaunai.app).")
     if "plugins {" not in contenido or "android {" not in contenido:
         raise ValueError("build.gradle.kts no corresponde a plantilla Flutter Android.")
     for clave, valor in (

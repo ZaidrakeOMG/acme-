@@ -1,8 +1,9 @@
+import { AvatarPerfil } from './FotoPerfil'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
 import { useAuth } from '../contexts/AuthContext'
-import { ProveedorMiUbicacion } from '../contexts/RastreoUsuarioContext'
+import { ProveedorMiUbicacion, usarMiUbicacion } from '../contexts/RastreoUsuarioContext'
 import { CampanaNotificaciones } from './CampanaNotificaciones'
 import { IndicadorConectividad } from './IndicadorConectividad'
 import { IndicadorEstadoTestBot } from './IndicadorEstadoTestBot'
@@ -14,7 +15,7 @@ const GRUPOS: GrupoModulo[] = ['Operación', 'Seguimiento', 'Administración', '
 
 function nombreActual(modulos: Modulo[], pathname: string): string {
   if (pathname === '/') return 'Centro de operaciones'
-  if (pathname === '/seguridad') return 'Seguridad de la cuenta'
+  if (pathname === '/seguridad') return 'Configuración de mi cuenta'
   if (pathname === '/mi-ubicacion') return 'Compartir mi ubicación'
   const encontrados = modulos.filter(m => {
     const ruta = m.ruta.split('?')[0]
@@ -136,7 +137,7 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
           </NavLink>
           <NavLink to="/seguridad" className={estiloEnlace} onClick={alNavegar}>
             <span className="acma-nav-icono"><IconoAcma nombre="seguridad" /></span>
-            <span className="min-w-0 flex-1 truncate">Mi seguridad</span>
+            <span className="min-w-0 flex-1 truncate">Configuración</span>
           </NavLink>
         </div>
       </nav>
@@ -146,6 +147,13 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
 
 /** Shell compartido por React Web y la WebView Android. Mantiene rutas, permisos y estados existentes. */
 export function AppShell() {
+  const { usuario } = useAuth()
+  if (!usuario) return null
+  return <ProveedorMiUbicacion key={usuario.id}><AppShellContenido /></ProveedorMiUbicacion>
+}
+
+function AppShellContenido() {
+  const { bloqueado } = usarMiUbicacion()
   const { usuario, cerrarSesion } = useAuth()
   const indicadoresTestBot = useIndicadoresTestBot(usuario?.id ?? '', usuario?.rol === 'superadmin')
   const [menuAbierto, setMenuAbierto] = useState(false)
@@ -221,14 +229,13 @@ export function AppShell() {
   const modulos = useMemo(() => usuario ? modulosDe(usuario.rol, usuario.modulos_habilitados).filter(m => m.ruta) : [], [usuario?.rol, usuario?.modulos_habilitados])
   if (!usuario) return null
   const titulo = nombreActual(modulos, ubicacion.pathname)
-  const iniciales = usuario.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('')
   const volverAlInicio = () => {
     setMenuAbierto(false)
     if (!menuFijado) setMenuDesplegado(false)
   }
 
   return (
-    <div className="acma-shell flex min-h-dvh min-w-0 bg-fondo lg:flex">
+    <div inert={bloqueado} aria-hidden={bloqueado || undefined} className="acma-shell flex min-h-dvh min-w-0 bg-fondo lg:flex">
       {menuAbierto && anchoMovil && (
         <button type="button" aria-label="Cerrar navegación" onClick={() => setMenuAbierto(false)}
           className="fixed inset-0 z-40 bg-[#08162b]/70 backdrop-blur-[3px] lg:hidden" />
@@ -318,7 +325,7 @@ export function AppShell() {
         )}
         <div className="acma-sidebar-cuenta relative z-10 mt-3 shrink-0 border-t border-white/10 pt-3">
           <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-            <span className="acma-avatar bg-white/15 text-white">{iniciales || 'AC'}</span>
+            <AvatarPerfil nombre={usuario.nombre} foto={usuario.foto_perfil} className="acma-avatar bg-white/15 text-white" />
             {(anchoMovil || menuVisibleEscritorio) && (
               <div className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-white">Mi cuenta</span>
@@ -357,7 +364,7 @@ export function AppShell() {
               <button type="button" aria-label="Opciones de usuario" aria-expanded={perfilAbierto}
                 onClick={() => setPerfilAbierto(v => !v)}
                 className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm transition hover:border-slate-300 hover:bg-slate-50">
-                <span className="acma-avatar bg-[#f8e7eb] text-[#92203b]">{iniciales || 'AC'}</span>
+                <AvatarPerfil nombre={usuario.nombre} foto={usuario.foto_perfil} className="acma-avatar bg-[#f8e7eb] text-[#92203b]" />
                 <span className="hidden max-w-40 min-w-0 text-left xl:block">
                   <span className="block truncate text-xs font-bold text-slate-800">{usuario.nombre}</span>
                   <span className="block truncate text-[11px] text-slate-500">{NOMBRE_ROL[usuario.rol]}</span>
@@ -374,7 +381,7 @@ export function AppShell() {
                     <IconoAcma nombre="operaciones" className="h-[18px] w-[18px]" /> Mi ubicación
                   </NavLink>
                   <NavLink to="/seguridad" className="acma-perfil-opcion" onClick={() => setPerfilAbierto(false)}>
-                    <IconoAcma nombre="seguridad" className="h-[18px] w-[18px]" /> Mi seguridad
+                    <IconoAcma nombre="seguridad" className="h-[18px] w-[18px]" /> Configuración
                   </NavLink>
                   <button type="button" onClick={() => { setPerfilAbierto(false); void cerrarSesion() }}
                     className="acma-perfil-opcion w-full text-left text-red-700">
@@ -386,11 +393,11 @@ export function AppShell() {
           </div>
         </header>
         <main id="contenido-acma" className="acma-contenido mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-3 pb-24 pt-5 sm:px-5 sm:pt-7 lg:px-7 xl:px-9 lg:pb-10">
-          <ProveedorMiUbicacion><Outlet /></ProveedorMiUbicacion>
+          <Outlet />
         </main>
       </div>
 
-      <TestBotAcma />
+      {!bloqueado && <TestBotAcma />}
 
       <nav aria-label="Accesos rápidos" className="acma-barra-movil fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 lg:hidden">
         <NavLink to="/" end className={({ isActive }) => `acma-acceso-rapido ${isActive ? 'acma-acceso-activo' : ''}`}>

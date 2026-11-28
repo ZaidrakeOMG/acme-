@@ -1,0 +1,30 @@
+"""Registro nativo y revocación de sesión, sin enviar mensajes reales."""
+import uuid
+from sqlalchemy import text
+from core.db import nueva_sesion
+from core.rls import CONTEXTO_SISTEMA
+from tests.conftest import iniciar_sesion, csrf
+
+async def test_token_android_vinculado_a_sesion(cliente_factory, datos):
+    token = "test-only-" + uuid.uuid4().hex
+    async with cliente_factory() as c:
+        r = await c.post("/api/push/android", json={"token": token})
+        assert r.status_code == 401
+        tokens = await iniciar_sesion(c, "operador@acma.dev", datos["contrasena"])
+        h = {"Authorization": "Bearer " + tokens["access_token"]}
+        r = await c.post("/api/push/android", headers=h, json={"token": token})
+        assert r.status_code == 201, r.text
+        assert (await c.post("/api/push/android", headers=h, json={"token": token})).status_code == 201
+        yo = (await c.get("/api/auth/yo", headers=h)).json()
+        async with nueva_sesion(CONTEXTO_SISTEMA) as db:
+            fila = (await db.execute(text("SELECT usuario_id FROM push_android WHERE token=:t"), {"t":token})).scalar_one()
+            assert str(fila) == yo["id"]
+        r = await c.post("/api/auth/logout", headers=h | csrf(c))
+        assert r.status_code == 200, r.text
+        assert (await c.post("/api/push/android", headers=h, json={"token":token})).status_code == 401
+        async with nueva_sesion(CONTEXTO_SISTEMA) as db:
+            vigentes = (await db.execute(text("""SELECT count(*) FROM push_android p JOIN sesiones s ON s.familia_id=p.familia_id
+                WHERE p.token=:t AND s.revocada_at IS NULL AND s.rotada_at IS NULL AND s.expira_at > now()"""), {"t":token})).scalar_one()
+            assert vigentes == 0
+            await db.execute(text("DELETE FROM push_android WHERE token=:t"), {"t":token})
+            await db.commit()

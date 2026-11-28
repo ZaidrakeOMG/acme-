@@ -210,14 +210,15 @@ async def test_catalogo_personalizado_y_opciones(cliente, auth, datos):
     lista = (await cliente.get("/api/formularios/catalogos-personalizados", headers=h)).json()
     causa = next(c for c in lista if c["clave"] == "causa_raiz")
     assert len(causa["opciones"]) == 6 and causa["tenant_id"] == str(datos["tenant"])
-    nuevo = await cliente.post("/api/formularios/catalogos-personalizados", headers=h, json={"nombre": "Zonas", "clave": "zonas", "opciones": [
+    nuevo = await cliente.post("/api/formularios/catalogos-personalizados", headers=await auth(SA), params={"prestador_id": str(datos["prestador"])}, json={"nombre": "Zonas", "clave": "zonas", "opciones": [
         {"valor": "norte", "etiqueta": "Norte"}, {"valor": "norte_a", "etiqueta": "Norte A", "padre_valor": "norte"}, {"valor": "sur", "etiqueta": "Sur"}]})
     assert nuevo.status_code == 201, nuevo.text
     por_valor = {o["valor"]: o for o in nuevo.json()["opciones"]}
     assert por_valor["norte_a"]["padre_opcion_id"] == por_valor["norte"]["id"]
     cascada = (await cliente.get("/api/formularios/opciones", headers=await auth(TEC), params={"catalogo": "catalogo_personalizado", "catalogo_personalizado_id": nuevo.json()["id"], "padre": "norte"})).json()
     assert [o["valor"] for o in cascada["opciones"]] == ["norte_a"]
-    assert (await cliente.post("/api/formularios/catalogos-personalizados", headers=await auth(AE), json={"nombre": "x", "clave": "x"})).status_code == 403
+    assert (await cliente.post("/api/formularios/catalogos-personalizados", headers=await auth(AE), json={"nombre": "xx", "clave": "x"})).status_code == 403
+    assert (await cliente.post("/api/formularios/catalogos-personalizados", headers=h, json={"nombre": "Otro", "clave": "otro"})).status_code == 403
     assert (await cliente.get("/api/formularios/catalogos-personalizados", headers=await auth(OTRO_AP))).json() == []
     # Catálogos del sistema con contexto y cascada.
     familias = {f["nombre"]: f for f in (await cliente.get("/api/catalogos/familias-equipo", headers=await auth(OP))).json()}

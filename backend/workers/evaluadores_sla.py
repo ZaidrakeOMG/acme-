@@ -36,13 +36,20 @@ async def _riesgo(db: AsyncSession, alerta: AlertaCatalogo, cual: str) -> int:
         if f.excluir_sla_por_cliente:
             continue
         pct = Decimal(await _umbral(db, alerta, folio.tenant_id))
-        claves = await sla_service.en_riesgo(db, f, folio, pct)
-        if alerta.clave not in claves:
+        # Evaluar únicamente el reloj de esta alerta para no consumir la marca del otro SLA.
+        ahora = datetime.now(UTC)
+        transcurrido = max(0, int((ahora - f.tiempo_inicio).total_seconds() / 60) - f.tiempo_pausado_min - f.tiempo_exclusion_min)
+        limite = f.limite_respuesta_min if cual == "respuesta" else f.limite_sla_min
+        if not limite or (cual == "respuesta" and f.tiempo_respuesta_at is not None) or transcurrido * 100 < limite * pct:
             continue
         datos = {"numero_folio": folio.numero_folio, "limite_min": f.limite_respuesta_min if cual == "respuesta" else f.limite_sla_min,
                  "porcentaje": str(pct), "estado": folio.estado.value}
-        n += await _disparar_una_vez(db, alerta, tenant_id=folio.tenant_id, prestador_id=folio.prestador_id,
+        disparada = await _disparar_una_vez(db, alerta, tenant_id=folio.tenant_id, prestador_id=folio.prestador_id,
                                      entidad_tipo="folio", entidad_id=folio.id, datos=datos)
+        if disparada:
+            if cual == "respuesta": f.riesgo_respuesta_avisado = True
+            else: f.riesgo_resolucion_avisado = True
+        n += disparada
     return n
 
 

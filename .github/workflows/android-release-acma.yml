@@ -9,6 +9,7 @@ on:
       - 'GENERAR_AAB_ACMA_PLAYSTORE.bat'
       - 'scripts/preparar_flutter_release_acma.py'
       - 'scripts/preparar_android_play.py'
+      - 'scripts/preparar_firebase_android.py'
       - 'scripts/test_preparar_android_play.py'
       - '.github/workflows/android-release-acma.yml'
   push:
@@ -19,6 +20,7 @@ on:
       - 'GENERAR_AAB_ACMA_PLAYSTORE.bat'
       - 'scripts/preparar_flutter_release_acma.py'
       - 'scripts/preparar_android_play.py'
+      - 'scripts/preparar_firebase_android.py'
       - 'scripts/test_preparar_android_play.py'
       - '.github/workflows/android-release-acma.yml'
   workflow_dispatch:
@@ -52,6 +54,10 @@ jobs:
         run: flutter create --platforms=android --project-name acma_mobile .
       - name: Configurar Android y URL HTTPS
         run: python scripts/preparar_flutter_release_acma.py https://groupacma.com
+      - name: Configurar Firebase y paquete Android
+        env:
+          ACMA_FIREBASE_ANDROID_JSON: ${{ vars.ACMA_FIREBASE_ANDROID_JSON }}
+        run: python scripts/preparar_firebase_android.py
       - name: Instalar dependencias Flutter
         working-directory: mobile_flutter
         run: flutter pub get
@@ -60,7 +66,10 @@ jobs:
         run: dart run flutter_launcher_icons
       - name: Compilar APK release para prueba en dispositivos
         working-directory: mobile_flutter
-        run: flutter build apk --release --dart-define=ACMA_BASE_URL=https://groupacma.com
+        run: |
+          args=(--release --dart-define=ACMA_BASE_URL=https://groupacma.com)
+          if test -s firebase-defines.json; then args+=(--dart-define-from-file=firebase-defines.json); fi
+          flutter build apk "${args[@]}"
       - name: Comprobar salida APK
         run: test -s mobile_flutter/build/app/outputs/flutter-apk/app-release.apk
       - name: Crear firma TEMPORAL solo para prueba CI de App Bundle
@@ -68,10 +77,13 @@ jobs:
           keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/acma-ci-upload.jks" -alias acma-ci -storetype JKS -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ACMA CI test" -storepass CIonly123 -keypass CIonly123
           printf "storePassword=CIonly123\nkeyPassword=CIonly123\nkeyAlias=acma-ci\nstoreFile=%s/acma-ci-upload.jks\n" "$RUNNER_TEMP" > mobile_flutter/android/key.properties
       - name: Configurar firma Gradle y API 36
-        run: python scripts/preparar_android_play.py --application-id com.zaidrakeomg.acma --verificar-firma
+        run: python scripts/preparar_android_play.py --application-id com.acmaunai.app --verificar-firma
       - name: Compilar AAB firmado con certificado EFÍMERO (NO APTO PARA PUBLICAR)
         working-directory: mobile_flutter
-        run: flutter build appbundle --release --dart-define=ACMA_BASE_URL=https://groupacma.com
+        run: |
+          args=(--release --dart-define=ACMA_BASE_URL=https://groupacma.com)
+          if test -s firebase-defines.json; then args+=(--dart-define-from-file=firebase-defines.json); fi
+          flutter build appbundle "${args[@]}"
       - name: Verificar AAB de prueba y borrar llave de CI
         run: |
           test -s mobile_flutter/build/app/outputs/bundle/release/app-release.aab

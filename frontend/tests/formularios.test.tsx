@@ -32,8 +32,14 @@ async function entrar(rol: Parameters<typeof perfil>[0], rutas = {}, ruta = '/fo
 }
 
 describe('Constructor', () => {
-  it('agrega y configura un campo de cada uno de los 22 tipos', { timeout: 40000 }, async () => {
+  it('admin prestador no modifica el diseño', async () => {
     await entrar('admin_prestador')
+    await screen.findByRole('heading', { name: 'Nuevo formulario' })
+    expect(screen.getByTestId('paleta-texto')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
+  })
+  it('agrega y configura un campo de cada uno de los 22 tipos', { timeout: 40000 }, async () => {
+    await entrar('superadmin')
     await screen.findByRole('heading', { name: 'Nuevo formulario' })
     for (const tipo of TIPOS_CAMPO) {
       await userEvent.click(screen.getByTestId(`paleta-${tipo}`))
@@ -60,7 +66,7 @@ describe('Constructor', () => {
   })
 
   it('el editor de condiciones oculta y muestra campos en la vista previa', async () => {
-    await entrar('admin_prestador')
+    await entrar('superadmin')
     await screen.findByRole('heading', { name: 'Nuevo formulario' })
     await userEvent.click(screen.getByTestId('paleta-si_no'))
     await userEvent.click(screen.getByTestId('paleta-texto'))
@@ -79,7 +85,7 @@ describe('Constructor', () => {
 
   it('guarda y publica el formulario', async () => {
     const guardado = { id: FORM_ID, prestador_id: 'p', tenant_id: null, nombre: 'Nuevo formulario', descripcion: '', tipo: 'libre', rol_destino: ['tecnico'], estado: 'borrador', version_publicada_id: null, es_plantilla_base: false, clonado_de_id: null, version_actual: 1, numero_version_publicada: null, esquema_json: { version_contrato: 1, secciones: [{ clave: 'seccion_1', titulo: 'Sección 1', campos: [] }] }, puede_editar: true, created_at: '', updated_at: '' }
-    const llamadas = await entrar('admin_prestador', {
+    const llamadas = await entrar('superadmin', {
       'POST /api/formularios': () => ({ estado: 201, json: guardado }),
       [`GET /api/formularios/${FORM_ID}`]: () => ({ json: guardado }),
       [`PUT /api/formularios/${FORM_ID}`]: () => ({ json: guardado }),

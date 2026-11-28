@@ -33,6 +33,9 @@ for (const nombre of ['localStorage', 'sessionStorage'] as const) {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'geolocation')
+  Reflect.deleteProperty(navigator, 'permissions')
   localStorage.clear()
   // Las cookies jsdom sobreviven entre pruebas; aislar la cookie CSRF de cada sesión.
   document.cookie = 'acma_csrf=; Max-Age=0; path=/'

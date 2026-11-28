@@ -37,7 +37,7 @@ async def nuevo_equipo(cliente, auth, datos, *, familia="Refrigeración", indice
     codigo = f"EQT-{uuid.uuid4().hex[:6].upper()}"
     cuerpo = {"un_id": str(datos["unidades"][un_index]), "tipo_equipo_id": tipo["id"], "codigo": codigo, "nombre": f"Equipo {codigo}",
               "criticidad": criticidad, **extra}
-    r = await cliente.post("/api/catalogos/equipos", headers=await auth(AE), json=cuerpo)
+    r = await cliente.post("/api/catalogos/equipos", headers=await auth(SA), params={"tenant_id": str(datos["tenant"])}, json=cuerpo)
     assert r.status_code == 201, r.text
     return r.json()
 

@@ -23,6 +23,7 @@ celery_app.conf.update(
     result_expires=3600,
     broker_connection_retry_on_startup=True,
     beat_schedule={
+        "avisos-vencimiento": {"task": "acma.avisos_vencimiento", "schedule": 60.0},
         "evaluar-alertas": {"task": "acma.evaluar_alertas", "schedule": 60.0},
         "timeouts-aprobacion": {"task": "acma.evaluar_timeouts_aprobacion", "schedule": 60.0},
         "particiones-auditoria": {"task": "acma.crear_particiones_auditoria", "schedule": 24 * 3600.0},

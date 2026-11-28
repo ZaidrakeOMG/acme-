@@ -12,6 +12,15 @@ on:
       - 'backend/**'
       - '.github/workflows/ci-contenedor-railway.yml'
       - 'deploy/ionos/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'frontend/**'
+      - 'backend/**'
+      - '.github/workflows/ci-contenedor-railway.yml'
+      - 'deploy/ionos/**'
   workflow_dispatch:
 
 permissions:

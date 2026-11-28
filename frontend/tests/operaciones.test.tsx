@@ -100,7 +100,7 @@ const alertasDelTecnico: AlertaDelTecnico[] = [
 ]
 
 async function entrar(rol: Rol, ruta: string, rutas: Parameters<typeof simularApi>[0] = {},
-                      extra: Partial<PerfilConTema> = {}) {
+                      extra: Partial<PerfilConTema> = {}, gpsReal = false) {
   localStorage.setItem('acma.sesion', '1')
   const llamadas = simularApi({
     'POST /api/auth/refresh': () => ({ json: TOKENS }),
@@ -128,7 +128,7 @@ async function entrar(rol: Rol, ruta: string, rutas: Parameters<typeof simularAp
     'GET /api/operacion/mis-alertas': () => ({ json: [] }),
     ...rutas,
   })
-  renderApp(ruta)
+  renderApp(ruta, gpsReal)
   return llamadas
 }
 
@@ -317,7 +317,7 @@ describe('Operaciones en tiempo real (F2-03)', () => {
         'GET /api/configuracion/mis-permisos': () => ({ json: [] }),
         'GET /api/operacion/mi-jornada': () => ({ json: sinJornada }),
         'GET /api/operacion/mis-alertas': () => ({ json: [] }),
-      })
+      }, {}, true)
       const puerta = await screen.findByTestId('solicitud-ubicacion-inicio')
       expect(within(puerta).getByRole('heading', { name: 'Permisos necesarios para usar ACMA' })).toBeInTheDocument()
       expect(within(puerta).queryByRole('button', { name: 'Ahora no' })).not.toBeInTheDocument()
@@ -341,7 +341,7 @@ describe('Operaciones en tiempo real (F2-03)', () => {
         'GET /api/configuracion/mis-permisos': () => ({ json: [] }),
         'GET /api/operacion/mi-jornada': () => ({ json: sinJornada }),
         'GET /api/operacion/mis-alertas': () => ({ json: [] }),
-      })
+      }, {}, true)
       const puerta = await screen.findByTestId('solicitud-ubicacion-inicio')
       const usuario = userEvent.setup()
       await usuario.click(within(puerta).getByRole('button', { name: 'Habilitar ubicación y notificaciones' }))
@@ -373,7 +373,7 @@ describe('Operaciones en tiempo real (F2-03)', () => {
         'GET /api/configuracion/mis-permisos': () => ({ json: [] }),
         'GET /api/operacion/mi-jornada': () => ({ json: sinJornada }),
         'GET /api/operacion/mis-alertas': () => ({ json: [] }),
-      })
+      }, {}, true)
       const panel = await screen.findByTestId('solicitud-ubicacion-inicio')
       const usuario = userEvent.setup()
       await usuario.click(within(panel).getByRole('button', {

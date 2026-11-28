@@ -61,6 +61,7 @@ EVENTOS: dict[str, str] = {
     "aprobacion.pendiente": "Folio pendiente de tu autorización",
     "aprobacion.bloqueada": "Aprobación bloqueada por tiempo límite",
     "folio.estado": "Cambio de estado del folio",
+    "folio.vencimiento": "Folio próximo a vencer",
     "folio.espera": "Folio en espera de confirmación",
     "folio.revision": "Folio en revisión manual",
     "calendario.publicado": "Calendario de preventivos publicado",
@@ -188,8 +189,10 @@ def _encolar_celery(ids: list[str]) -> None:
 
 async def procesar(db: AsyncSession, ids: list[UUID] | None = None, limite: int = 200) -> dict[str, int]:
     """Envía las notificaciones pendientes (push y email). Idempotente: solo toma las que siguen `pendiente`."""
-    consulta = select(Notificacion).where(Notificacion.estado == EstadoNotificacion.pendiente).order_by(Notificacion.timestamp).limit(limite)
-    if ids:
+    consulta = select(Notificacion).where(Notificacion.estado == EstadoNotificacion.pendiente).order_by(Notificacion.timestamp).limit(limite).with_for_update(skip_locked=True)
+    if ids is not None:
+        if not ids:
+            return {"enviadas": 0, "fallidas": 0, "omitidas": 0}
         consulta = consulta.where(Notificacion.id.in_(ids))
     filas = (await db.execute(consulta)).scalars().all()
     resumen = {"enviadas": 0, "fallidas": 0, "omitidas": 0}
@@ -206,6 +209,12 @@ async def procesar(db: AsyncSession, ids: list[UUID] | None = None, limite: int 
             if n.canal == CanalNotificacion.email:
                 estado, detalle = await _enviar_email(db, n, u)
             elif n.canal == CanalNotificacion.push:
+                if n.evento == "folio.vencimiento":
+                    from services import folio_vencimientos
+                    if not await folio_vencimientos.vigente_para_envio(db, u.id, n.cuerpo_json.get("datos", {})):
+                        await _marcar(db, n, EstadoNotificacion.omitida, "vencimiento no vigente o fuera de alcance")
+                        resumen["omitidas"] += 1
+                        continue
                 enviados = await push_service.enviar_a_usuarios(db, [u.id], n.asunto, n.cuerpo_json.get("cuerpo", ""), {"url": n.url or "/", **n.cuerpo_json.get("datos", {})})
                 estado, detalle = ("enviada", f"push:{enviados}") if enviados else ("omitida", "sin suscripción push")
             elif n.canal in MENSAJERIA:  # F2-02

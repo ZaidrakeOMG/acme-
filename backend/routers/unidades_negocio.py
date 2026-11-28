@@ -16,7 +16,7 @@ from services import auditoria
 
 router = APIRouter(prefix="/api/unidades-negocio", tags=["Unidades de negocio"], responses=RESPUESTAS_ERROR)
 
-ADMIN = requiere_rol(Rol.superadmin, Rol.admin_empresa)
+ADMIN = requiere_rol(Rol.superadmin)
 LECTORES = requiere_rol(*Rol)
 ROLES_ASIGNABLES_UN = {Rol.admin_un, Rol.supervisor_operadores, Rol.operador}
 
@@ -137,7 +137,7 @@ async def modificar(unidad_id: UUID, datos: UnidadCambios, request: Request, db:
 
 
 @router.get("/{unidad_id}/usuarios", response_model=list[UUID], summary="Usuarios asignados a la UN")
-async def usuarios_asignados(unidad_id: UUID, db: DB, actor: Actor = Depends(ADMIN)):
+async def usuarios_asignados(unidad_id: UUID, db: DB, actor: Actor = Depends(requiere_rol(Rol.superadmin, Rol.admin_empresa))):
     un, _, _ = await _obtener(db, actor, unidad_id)
     validar_tenant(actor, un.tenant_id)
     return (await db.execute(select(UsuarioUN.usuario_id).where(UsuarioUN.unidad_id == un.id))).scalars().all()

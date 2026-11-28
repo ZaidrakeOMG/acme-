@@ -1,5 +1,7 @@
 """Suscripciones push PWA (web-push). La clave pública VAPID la usa el navegador al suscribirse."""
 from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+from services import push_android_service
 
 from core.config import config
 from core.dependencias import DB, ActorActual
@@ -27,3 +29,12 @@ async def desuscribir(datos: SuscripcionPushEntrada, db: DB, actor: ActorActual)
     ok = await push_service.eliminar(db, actor, datos.endpoint)
     await db.commit()
     return Mensaje(mensaje="Suscripción desactivada" if ok else "No había suscripción")
+
+
+class TokenAndroid(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
+
+@router.post("/android", response_model=Mensaje, status_code=201)
+async def registrar_android(datos: TokenAndroid, actor: ActorActual):
+    await push_android_service.registrar(actor, datos.token)
+    return Mensaje(mensaje="Dispositivo Android registrado")

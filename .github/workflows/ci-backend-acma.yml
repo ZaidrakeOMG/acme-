@@ -1,0 +1,54 @@
+name: ACMA - backend y migraciones en PostgreSQL aislado
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend_integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://acma_api:cambiar_api@127.0.0.1:5442/acma_test
+      TEST_DATABASE_MIGRATIONS_URL: postgresql+asyncpg://acma_owner:cambiar_owner@127.0.0.1:5442/acma_test
+      DATABASE_URL: postgresql+asyncpg://acma_api:cambiar_api@127.0.0.1:5442/acma_test
+      DATABASE_MIGRATIONS_URL: postgresql+asyncpg://acma_owner:cambiar_owner@127.0.0.1:5442/acma_test
+      DB_SCHEMA: public
+      JWT_SECRETO: ci-local-only-acma-not-for-production-2026
+      CLAVE_CIFRADO: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      FIREBASE_SERVICE_ACCOUNT_JSON: ''
+      ACMA_ENTORNO: pruebas
+      ALMACENAMIENTO_MODO: memoria
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Arrancar servicios efímeros sin credenciales de producción
+        run: |
+          docker compose up -d --build --wait postgres redis solver
+          # El seed de pruebas calcula una ruta y usa el optimizador sidecar real.
+          for intento in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8099/salud | grep -Eq '"estado"[[:space:]]*:[[:space:]]*"ok"'; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs solver
+          exit 1
+      - name: Dependencias backend
+        run: python -m pip install -r backend/requirements.txt
+      - name: Pruebas de cambios y permisos
+        working-directory: backend
+        run: python -m pytest -q tests/test_admin_superadmin.py tests/test_permisos_roles.py tests/test_zonas_gps.py tests/test_foto_perfil.py tests/test_folio_vencimientos.py tests/test_push_android.py --junitxml=../resultados-backend.xml
+      - name: Guardar informe de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-backend
+          path: resultados-backend.xml
+          if-no-files-found: ignore
+      - name: Eliminar contenedores y base de pruebas
+        if: always()
+        run: docker compose down -v
