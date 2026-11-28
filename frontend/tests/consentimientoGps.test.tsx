@@ -100,7 +100,9 @@ describe('ACMA 0.1.7 · permiso persistente y privacidad de ubicación', () => {
   it('bloquea si Android reporta que su interruptor de ubicación está apagado', async () => {
     localStorage.setItem(claveConsentimientoGps(ID), '1')
     simularGps()
-    entrar('/mi-ubicacion')
+    const llamadas = entrar('/mi-ubicacion')
+    await screen.findByText('GPS activo · autorización guardada')
+    await waitFor(() => expect(llamadas.some(x => x.clave === 'PUT /api/mi-ubicacion')).toBe(true))
     await waitFor(() => expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument())
     act(() => window.dispatchEvent(new CustomEvent('acma:estado-gps', { detail: { autorizado: true, servicioActivo: false } })))
     const aviso = await screen.findByTestId('solicitud-ubicacion-inicio')
