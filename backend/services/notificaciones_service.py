@@ -189,8 +189,10 @@ def _encolar_celery(ids: list[str]) -> None:
 
 async def procesar(db: AsyncSession, ids: list[UUID] | None = None, limite: int = 200) -> dict[str, int]:
     """Envía las notificaciones pendientes (push y email). Idempotente: solo toma las que siguen `pendiente`."""
-    consulta = select(Notificacion).where(Notificacion.estado == EstadoNotificacion.pendiente).order_by(Notificacion.timestamp).limit(limite)
-    if ids:
+    consulta = select(Notificacion).where(Notificacion.estado == EstadoNotificacion.pendiente).order_by(Notificacion.timestamp).limit(limite).with_for_update(skip_locked=True)
+    if ids is not None:
+        if not ids:
+            return {"enviadas": 0, "fallidas": 0, "omitidas": 0}
         consulta = consulta.where(Notificacion.id.in_(ids))
     filas = (await db.execute(consulta)).scalars().all()
     resumen = {"enviadas": 0, "fallidas": 0, "omitidas": 0}

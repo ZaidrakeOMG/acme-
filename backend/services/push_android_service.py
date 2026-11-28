@@ -33,10 +33,10 @@ def _enviar(token, titulo, cuerpo, datos):
             app = firebase_admin.get_app("acma-android")
         except ValueError:
             app = firebase_admin.initialize_app(credentials.Certificate(json.loads(config.firebase_service_account_json)), name="acma-android")
-    # La pantalla bloqueada no contiene datos confidenciales del cliente.
+    # Limitar información visible en pantalla bloqueada; el detalle requiere sesión.
     try:
         messaging.send(messaging.Message(token=token,
-            notification=messaging.Notification(title=titulo[:120], body=cuerpo[:250] or "Abre ACMA para consultar los detalles."),
+            notification=messaging.Notification(title=titulo[:120] if datos.get("folio_id") else "Aviso ACMA", body=cuerpo[:250] if datos.get("folio_id") and datos.get("umbral_min") else "Abre ACMA para consultar los detalles."),
             data={k:str(v) for k,v in datos.items() if v is not None},
             android=messaging.AndroidConfig(priority="high", ttl=timedelta(minutes=30))), app=app)
         return "ok"

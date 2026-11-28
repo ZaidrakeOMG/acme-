@@ -114,7 +114,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
     final actual = Uri.tryParse(await c.currentUrl() ?? '');
     if (actual == null || !ConfiguracionAcma.mismoOrigen(base, actual)) return;
     _folioPendiente = null;
-    await c.loadRequest(base.resolve('/folios/$id'));
+    await c.loadRequest(base.resolve('/folio-aviso/$id'));
   }
 
   Future<void> _registrarPush() async {

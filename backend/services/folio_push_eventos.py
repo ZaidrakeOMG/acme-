@@ -22,5 +22,5 @@ async def destinatarios(folio):
 async def avisar_folio(db, folio, evento, titulo, cuerpo="Consulta los detalles en ACMA."):
     ids=await destinatarios(folio)
     await notificaciones_service.notificar(db, "folio."+evento, ids, {"folio_id":str(folio.id)},
-        asunto=f"{titulo} · {folio.numero_folio}", cuerpo=cuerpo, url=f"/folios/{folio.id}",
+        asunto=f"{titulo} · {folio.numero_folio}", cuerpo=cuerpo, url=f"/folio-aviso/{folio.id}",
         tenant_id=folio.tenant_id, prestador_id=folio.prestador_id, canales=["app","push"], enviar_ahora=False)

@@ -82,7 +82,7 @@ async def evaluar(db, ahora=None):
                 {"folio_id":str(folio.id), "umbral_min":etapas[-1], "minutos_restantes":minutos},
                 asunto=f"Folio próximo a vencer · {folio.numero_folio}",
                 cuerpo=f"Quedan aproximadamente {minutos} minutos del SLA de resolución.",
-                url=f"/folios/{folio.id}", tenant_id=folio.tenant_id, prestador_id=folio.prestador_id,
+                url=f"/folio-aviso/{folio.id}", tenant_id=folio.tenant_id, prestador_id=folio.prestador_id,
                 canales=["app","push"], enviar_ahora=False)
             avisos += len(nuevos)
     return {"revisados": len(filas), "avisos": avisos}
