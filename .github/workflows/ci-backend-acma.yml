@@ -28,7 +28,15 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - name: Arrancar servicios efímeros sin credenciales de producción
-        run: docker compose up -d --wait postgres redis
+        run: |
+          docker compose up -d --build --wait postgres redis solver
+          # El seed de pruebas calcula una ruta y usa el optimizador sidecar real.
+          for intento in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8099/openapi.json >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs solver
+          exit 1
       - name: Dependencias backend
         run: python -m pip install -r backend/requirements.txt
       - name: Pruebas de cambios y permisos
