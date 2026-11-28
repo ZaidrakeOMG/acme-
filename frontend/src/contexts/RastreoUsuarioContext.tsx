@@ -319,7 +319,7 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
       }
       // Después se abre el diálogo de ubicación del propio sistema si hace falta.
       if (!activoRef.current) await iniciar()
-      if (activoRef.current) {
+      if (activoRef.current && (!gpsNativoRef.current || (gpsNativoRef.current.autorizado && gpsNativoRef.current.servicioActivo))) {
         setSolicitudVisible(false)
         setAvisoPermisos(null)
         if (usuario?.id) guardarConsentimiento(usuario.id, true)
@@ -377,6 +377,8 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
       }
       if (generacion !== generacionRef.current || suspendidoRef.current || saliendoRef.current) return
       await iniciar()
+      if (generacion !== generacionRef.current || saliendoRef.current || suspendidoRef.current) return
+      if (gpsNativoRef.current && (!gpsNativoRef.current.autorizado || !gpsNativoRef.current.servicioActivo)) return
       if (!activoRef.current) {
         setSolicitudVisible(true)
         setAvisoPermisos('Comprueba que el GPS esté activo y vuelve a autorizar desde ACMA.')
@@ -540,7 +542,7 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
                 Se conserva solamente la última posición, no un historial de recorridos.
                 Al habilitar los permisos, ACMA recordará tu elección en este dispositivo
                 y reanudará el GPS mientras esté abierta. {gpsObligatorio
-                  ? 'En equipos corporativos el perfil técnico no tiene un interruptor interno de GPS. Puedes cerrar sesión o gestionar el permiso desde los ajustes del sistema.'
+                  ? 'No hay una opción interna para desactivar el GPS y continuar trabajando. Puedes cerrar sesión o gestionar el permiso desde los ajustes del sistema.'
                   : 'Puedes retirar tu autorización desde tu perfil → Mi ubicación.'}</p>
               <p><strong>Notificaciones:</strong> ACMA solicitará permiso para mostrar avisos
                 relacionados con la operación en este equipo.</p>

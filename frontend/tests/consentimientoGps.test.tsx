@@ -48,7 +48,7 @@ function entrar(ruta: string) {
     'PUT /api/mi-ubicacion': () => ({ json: { compartiendo: true, ultima_at: new Date().toISOString() } }),
     'POST /api/mi-ubicacion/detener': () => ({ json: { compartiendo: false, ultima_at: null } }),
   })
-  renderApp(ruta)
+  renderApp(ruta, true)
   return llamadas
 }
 
@@ -104,7 +104,7 @@ describe('ACMA 0.1.7 · permiso persistente y privacidad de ubicación', () => {
     await waitFor(() => expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument())
     act(() => window.dispatchEvent(new CustomEvent('acma:estado-gps', { detail: { autorizado: true, servicioActivo: false } })))
     const aviso = await screen.findByTestId('solicitud-ubicacion-inicio')
-    expect(within(aviso).getByText(/GPS desactivado/)).toBeInTheDocument()
+    expect(await within(aviso).findByText(/GPS desactivado/)).toBeInTheDocument()
     expect(localStorage.getItem(claveConsentimientoGps(ID))).toBe('1')
   })
 })

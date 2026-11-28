@@ -11,6 +11,20 @@ vi.mock('../src/contexts/AuthContext', () => ({
 
 beforeEach(() => {
   localStorage.clear()
+  // JSDOM no calcula layout y en algunas versiones PointerEvent no conserva las coordenadas.
+  // Proporcionar la interfaz real de MouseEvent + datos de puntero para ejercitar el gesto.
+  class PunteroPrueba extends MouseEvent {
+    readonly pointerId: number
+    readonly pointerType: string
+    readonly isPrimary: boolean
+    constructor(tipo: string, init: PointerEventInit = {}) {
+      super(tipo, init)
+      this.pointerId = init.pointerId ?? 1
+      this.pointerType = init.pointerType ?? 'mouse'
+      this.isPrimary = init.isPrimary ?? true
+    }
+  }
+  vi.stubGlobal('PointerEvent', PunteroPrueba)
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1080 })
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 810 })
 })
