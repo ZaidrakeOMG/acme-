@@ -93,6 +93,7 @@ class Configuracion(BaseSettings):
     # P05: tiempo real del chat ("redis" = pub/sub entre procesos; "local" = solo este proceso, pruebas).
     tiempo_real_modo: str = "redis"
     # P05: push PWA con web-push (VAPID). Sin claves, el envío solo se registra en el log.
+    firebase_service_account_json: str = ""  # secreto exclusivo del servidor
     vapid_clave_publica: str = ""
     vapid_clave_privada: str = ""
     vapid_contacto: str = "mailto:soporte@acma.dev"

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ErrorAPI, refrescar, sesion } from '../services/api'
 import { syncEngine } from '../services/syncEngine'
+import { iniciarPushAndroid } from '../services/pushAndroid'
 import type { PerfilConTema, Tema, Tokens } from '../types/api'
 
 const ROLES_CAMPO = new Set(['operador', 'tecnico', 'admin_un'])
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true)
   const [esperandoConexion, setEsperandoConexion] = useState(false)
   const usuarioRestaurado = useRef(false)
+  useEffect(() => { if (usuario?.id) return iniciarPushAndroid() }, [usuario?.id])
 
   const recargarPerfil = useCallback(async () => {
     const perfil = await api<PerfilConTema>('/auth/yo')

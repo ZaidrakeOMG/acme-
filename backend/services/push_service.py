@@ -81,7 +81,7 @@ async def enviar_a_usuarios(db: AsyncSession, usuarios: list[UUID], titulo: str,
         for s in suscripciones:
             if not habilitado():
                 log.info("Push (sin VAPID, solo log) → %s: %s", s.endpoint[:60], titulo)
-                ok = True
+                continue
             else:
                 ok = await asyncio.to_thread(_enviar_sync, s, carga)
             if ok:
@@ -90,12 +90,18 @@ async def enviar_a_usuarios(db: AsyncSession, usuarios: list[UUID], titulo: str,
             else:
                 s.activa = False
         await sistema.commit()
+    from services import push_android_service
+    enviados += await push_android_service.enviar(usuarios, titulo, cuerpo, datos or {})
     return enviados
 
 
 @folio_estados.suscribir
 async def _push_por_transicion(db: AsyncSession, folio: Folio, anterior: EstadoFolio, nuevo: EstadoFolio, actor: ActorFolio, contexto: dict) -> None:
     """§5.1: el operador recibe notificaciones de cambios de estado; el técnico, de su asignación/cancelación."""
+    if nuevo in (EstadoFolio.asignado, EstadoFolio.reasignado):
+        from services.folio_push_eventos import avisar_folio
+        await avisar_folio(db, folio, 'asignado', 'Folio asignado')
+        return
     texto = TEXTO_ESTADO.get(nuevo)
     if not texto:
         return
@@ -106,3 +112,9 @@ async def _push_por_transicion(db: AsyncSession, folio: Folio, anterior: EstadoF
         destinatarios = [d for d in destinatarios if d != actor.id]  # quien ejecuta la acción no se notifica a sí mismo
     await enviar_a_usuarios(db, destinatarios, f"Folio {folio.numero_folio} {texto}",
                             datos={"folio_id": str(folio.id), "estado": nuevo.value, "url": f"/campo/folio/{folio.id}"})
+
+
+@folio_estados.suscribir_creacion
+async def _push_creacion(db, folio, actor):
+    from services.folio_push_eventos import avisar_folio
+    await avisar_folio(db, folio, 'nuevo', 'Nuevo folio')

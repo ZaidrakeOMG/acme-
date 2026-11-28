@@ -1,0 +1,6 @@
+# Push Android (ACMA 0.1.9)
+1. Registrar la aplicación Android con el applicationId real en Firebase; ejecutar flutterfire configure --platforms=android para configurar Gradle y google-services.json en la carpeta Flutter generada. No compartir credenciales privadas.
+2. Compilar con flutter build apk --release --dart-define=FCM_API_KEY=... --dart-define=FCM_APP_ID=... --dart-define=FCM_SENDER_ID=... --dart-define=FCM_PROJECT_ID=... . Estos cuatro valores son configuración pública de la app.
+3. Backend/worker: variable secreta FIREBASE_SERVICE_ACCOUNT_JSON (JSON de cuenta de servicio autorizada para FCM), migración 0022 por Alembic. No aplicar también SQL manual. Activar Cloud Messaging API y worker/beat de notificaciones y alertas; sin ellos no hay entrega real.
+4. Probar con APK real, sesión iniciada, permiso Android concedido, app visible (aviso dentro de la aplicación), segundo plano y cerrada normalmente (notificación del sistema). Android puede impedir entrega tras forzar detención. Si se deniega permiso, cambiar desde Ajustes; no se insiste. Cerrar sesión invalida la familia del token en servidor.
+5. Se usa el porcentaje de riesgo SLA configurado (no minutos fijos); destinatarios según alcance de folios. Verificar deduplicación, reasignación y aislamiento entre clientes. No se ha desplegado ni compilado.

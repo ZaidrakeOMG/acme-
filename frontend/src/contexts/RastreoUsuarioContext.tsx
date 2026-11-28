@@ -7,6 +7,7 @@ import { useAuth } from './AuthContext'
 import { createPortal } from 'react-dom'
 import { mensajeDeError } from '../services/api'
 import { registrarPush } from '../services/campo'
+import { esPushAndroid } from '../services/pushAndroid'
 import { consultarMiUbicacion, detenerMiUbicacion, enviarMiUbicacion, iniciarMiUbicacion } from '../services/rastreoUsuarios'
 
 type Estado = {
@@ -224,6 +225,8 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
   }
 
   async function solicitarNotificaciones(soloConsultar = false): Promise<boolean> {
+    // El puente Android registra por su cuenta y solicita permiso una sola vez.
+    if (esPushAndroid()) return true
     // La APK usa el sistema nativo Android: Notification no existe siempre
     // dentro de Android WebView. Jamás simular un permiso aprobado.
     const puente = (window as Window & {

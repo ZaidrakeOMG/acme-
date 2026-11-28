@@ -33,3 +33,5 @@ locust>=2.47  # P11a: pruebas de carga (backend/pruebas_carga), solo local/CI
 # F2-06: optimizacion de rutas (VRPTW). En Linux carga en proceso; donde el binario nativo este bloqueado, el
 # mismo modelo corre en el contenedor `backend/solver` (ver docker-compose.yml).
 ortools>=9.10,<10
+
+firebase-admin>=6.5,<8
