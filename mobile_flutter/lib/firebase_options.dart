@@ -7,6 +7,7 @@ class DefaultFirebaseOptions {
   static const _appId = String.fromEnvironment('FCM_APP_ID');
   static const _sender = String.fromEnvironment('FCM_SENDER_ID');
   static const _project = String.fromEnvironment('FCM_PROJECT_ID');
+  static const _bucket = String.fromEnvironment('FCM_STORAGE_BUCKET');
 
   static bool get configurado => !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android &&
@@ -19,7 +20,7 @@ class DefaultFirebaseOptions {
     }
     return const FirebaseOptions(
       apiKey: _apiKey, appId: _appId, messagingSenderId: _sender,
-      projectId: _project,
+      projectId: _project, storageBucket: _bucket,
     );
   }
 }

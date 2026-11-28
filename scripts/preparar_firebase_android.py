@@ -23,17 +23,16 @@ def preparar():
     if not raw and ORIGEN.is_file():
         raw = ORIGEN.read_text(encoding="utf-8")
     if not raw:
-        print("Firebase no configurado: solo APK de pruebas sin push.")
-        return False
+        raise ValueError("Falta google-services.json; no se puede generar una APK con FCM.")
     d = json.loads(raw)
     info = d["project_info"]
-    if info["project_id"] != PROJECT or "private_key" in d:
+    if info["project_id"] != PROJECT or "private_key" in d or d.get("type") == "service_account":
         raise ValueError("Configuración Firebase incorrecta")
     clientes = [c for c in d["client"] if c["client_info"]["android_client_info"]["package_name"] == PACKAGE]
     if len(clientes) != 1:
         raise ValueError("Registra exactamente el paquete Android " + PACKAGE)
     c = clientes[0]
-    defines = {"FCM_API_KEY": c["api_key"][0]["current_key"], "FCM_APP_ID": c["client_info"]["mobilesdk_app_id"], "FCM_SENDER_ID": info["project_number"], "FCM_PROJECT_ID": PROJECT}
+    defines = {"FCM_API_KEY": c["api_key"][0]["current_key"], "FCM_APP_ID": c["client_info"]["mobilesdk_app_id"], "FCM_SENDER_ID": info["project_number"], "FCM_PROJECT_ID": PROJECT, "FCM_STORAGE_BUCKET": info.get("storage_bucket", "")}
     if not all(isinstance(v, str) and v for v in defines.values()):
         raise ValueError("Configuración pública incompleta")
     (ANDROID / "app/google-services.json").write_text(json.dumps(d), encoding="utf-8")
