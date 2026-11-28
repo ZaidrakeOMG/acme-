@@ -27,7 +27,7 @@ const vacias = Object.fromEntries(['/api/catalogos/tecnicos', '/api/catalogos/ha
   '/api/catalogos/equipos', '/api/unidades-negocio', '/api/catalogos/tipos-falla', '/api/tenants', '/api/prestadores', '/api/contratos']
   .map((r) => [`GET ${r}`, () => ({ json: [] })]))
 
-async function entrar(rol: Rol, extra: Partial<PerfilConTema> = {}, rutas = {}) {
+async function entrar(rol: Rol, extra: Partial<PerfilConTema> = {}, rutas: Parameters<typeof simularApi>[0] = {}) {
   localStorage.setItem('acma.sesion', '1')  // P11a: solo la marca; el refresh va en cookie httpOnly
   const llamadas = simularApi({
     'POST /api/auth/refresh': () => ({ json: TOKENS }),
