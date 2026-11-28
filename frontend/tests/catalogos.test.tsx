@@ -43,8 +43,8 @@ async function entrar(rol: Rol, extra: Partial<PerfilConTema> = {}, rutas = {}) 
 
 describe('Catálogos', () => {
   it.each<[Rol, string[]]>([
-    ['admin_prestador', ['Técnicos', 'Severidades', 'Familias y tipos', 'Equipos', 'Tipos de falla', 'Matriz de severidad', 'Importar']],
-    ['admin_empresa', ['Severidades', 'Familias y tipos', 'Equipos', 'Tipos de falla', 'Matriz de severidad', 'Importar']],
+    ['admin_prestador', ['Técnicos', 'Severidades', 'Familias y tipos', 'Equipos', 'Tipos de falla', 'Matriz de severidad']],
+    ['admin_empresa', ['Severidades', 'Familias y tipos', 'Equipos', 'Tipos de falla', 'Matriz de severidad']],
     ['mesa_control', ['Técnicos', 'Severidades', 'Familias y tipos', 'Equipos', 'Tipos de falla', 'Matriz de severidad']],
     ['admin_un', ['Severidades', 'Familias y tipos', 'Equipos', 'Tipos de falla', 'Matriz de severidad']],
   ])('%s ve exactamente sus pestañas', async (rol, esperadas) => {
@@ -80,25 +80,13 @@ describe('Catálogos', () => {
     expect(await screen.findByText('Tu rol no tiene acceso a este módulo.')).toBeInTheDocument()
   })
 
-  it('admin empresa edita una celda de la matriz y ve el color del nivel', async () => {
-    let actual = matriz
-    const llamadas = await entrar('admin_empresa', {}, {
-      'GET /api/catalogos/matriz-severidad': () => ({ json: actual }),
-      'PUT /api/catalogos/matriz-severidad/celda': (cuerpo: unknown) => {
-        const c = cuerpo as { tipo_falla_id: string; tipo_equipo_id: string; nivel_severidad_id: string }
-        actual = { ...actual, celdas: [{ tipo_falla_id: c.tipo_falla_id, tipo_equipo_id: c.tipo_equipo_id, nivel_severidad_id: c.nivel_severidad_id }] }
-        return { json: actual }
-      },
-    })
+  it('admin empresa consulta la matriz sin permiso de escritura', async () => {
+    const llamadas = await entrar('admin_empresa', {}, { 'GET /api/catalogos/matriz-severidad': () => ({ json: matriz }) })
     await userEvent.click(screen.getByRole('tab', { name: 'Matriz de severidad' }))
     const celda = await screen.findByLabelText('No enciende × Refrigerador vertical')
     expect(celda).toHaveValue(N_CRIT)
-    expect(celda).toBeEnabled()
-    await userEvent.selectOptions(celda, N_ALTA)
-    await waitFor(() => expect(screen.getByLabelText('No enciende × Refrigerador vertical')).toHaveValue(N_ALTA))
-    const put = llamadas.find((l) => l.clave === 'PUT /api/catalogos/matriz-severidad/celda')
-    expect(put?.cuerpo).toEqual({ tipo_falla_id: TF_NE, tipo_equipo_id: TE_VERT, nivel_severidad_id: N_ALTA })
-    expect(screen.getByLabelText('No enciende × Cámara')).toHaveValue('')
+    expect(celda).toBeDisabled()
+    expect(llamadas.some(l => l.clave === 'PUT /api/catalogos/matriz-severidad/celda')).toBe(false)
   })
 
   it('mesa de control ve la matriz sin poder editarla', async () => {
@@ -118,7 +106,7 @@ describe('Catálogos', () => {
       duplicados_json: [{ fila: 4, columna: 'codigo', motivo: 'Ya existe en ACMA; se omite' }],
       estado: 'vista_previa', vista_previa: [{ codigo: 'EQ-0100', nombre: 'Vitrina', fila: 2 }], resultado: null,
     }
-    const llamadas = await entrar('admin_empresa', {}, {
+    const llamadas = await entrar('superadmin', {}, {
       'GET /api/catalogos/importar/catalogos': () => ({ json: [
         { clave: 'equipos', nombre: 'Equipos', propietario: 'tenant', columnas: [{ nombre: 'codigo', requerida: true, descripcion: '', ejemplo: '' }, { nombre: 'marca', requerida: false, descripcion: '', ejemplo: '' }] },
         { clave: 'tecnicos', nombre: 'Técnicos', propietario: 'prestador', columnas: [] },
@@ -128,7 +116,7 @@ describe('Catálogos', () => {
     })
     await userEvent.click(screen.getByRole('tab', { name: 'Importar' }))
     const selector = await screen.findByLabelText('Catálogo')
-    expect(within(selector).queryByText('Técnicos')).not.toBeInTheDocument()  // catálogo del prestador: no lo importa el tenant
+    expect(within(selector).getByText('Técnicos')).toBeInTheDocument()
     await userEvent.selectOptions(selector, 'equipos')
     expect(screen.getByText('codigo*')).toBeInTheDocument()
 
@@ -146,4 +134,41 @@ describe('Catálogos', () => {
     expect(llamadas.some((l) => l.clave === `POST /api/catalogos/importar/${importacion.id}/confirmar`)).toBe(true)
     expect(screen.queryByRole('button', { name: /Confirmar/ })).not.toBeInTheDocument()
   })
+  it('superadmin agrega catálogo y opciones manuales para cliente y prestador seleccionados', async () => {
+    const id = '33333333-3333-3333-3333-333333333333'
+    let guardados: unknown[] = []
+    const llamadas = await entrar('superadmin', {}, {
+      'GET /api/tenants': () => ({ json: [{ id: T, razon_social: 'Cliente Demo', estado: 'activo' }] }),
+      'GET /api/prestadores': () => ({ json: [{ id: P, razon_social: 'Prestador Demo', estado: 'activo' }] }),
+      'GET /api/catalogos/importar/catalogos': () => ({ json: [] }),
+      'GET /api/formularios/catalogos-personalizados': () => ({ json: guardados }),
+      'POST /api/formularios/catalogos-personalizados': (cuerpo, url) => {
+        expect(url.searchParams.get('prestador_id')).toBe(P)
+        const d = cuerpo as { nombre: string; clave: string; tenant_id: string; opciones: { etiqueta: string; valor: string; activa: boolean; orden: number }[] }
+        expect(d.tenant_id).toBe(T)
+        const c = { ...d, id, prestador_id: P, opciones: d.opciones.map((o, i) => ({ ...o, id: String(i), padre_opcion_id: null })) }
+        guardados = [c]
+        return { estado: 201, json: c }
+      },
+    })
+    await screen.findByRole('option', { name: 'Cliente Demo' })
+    await userEvent.selectOptions(screen.getByLabelText('Cliente (tenant)'), T)
+    await userEvent.selectOptions(screen.getByLabelText('Prestador'), P)
+    await userEvent.click(screen.getByRole('tab', { name: 'Importar' }))
+    await userEvent.selectOptions(screen.getByLabelText('Catálogo'), 'manual:nuevo')
+    const editor = await screen.findByTestId('editor-catalogo-manual')
+    await userEvent.type(within(editor).getByLabelText('Nombre del catálogo'), 'Tipos de mantenimiento')
+    await userEvent.type(within(editor).getByLabelText('Nueva opción'), 'Preventivo')
+    await userEvent.click(within(editor).getByRole('button', { name: 'Agregar opción' }))
+    await userEvent.type(within(editor).getByLabelText('Nueva opción'), 'Correctivo')
+    await userEvent.click(within(editor).getByRole('button', { name: 'Agregar opción' }))
+    await userEvent.click(within(editor).getByRole('button', { name: 'Guardar catálogo' }))
+    expect(await screen.findByText('Catálogo guardado correctamente.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Catálogo')).toHaveValue('manual:' + id))
+    expect(screen.getByRole('button', { name: 'Editar opciones' })).toBeInTheDocument()
+    const post = llamadas.find(l => l.clave === 'POST /api/formularios/catalogos-personalizados')
+    expect(post?.cuerpo).toMatchObject({ nombre: 'Tipos de mantenimiento', tenant_id: T, opciones: [{ etiqueta: 'Preventivo' }, { etiqueta: 'Correctivo' }] })
+    expect(screen.getByRole('button', { name: 'Validar' })).toBeDisabled()
+  })
+
 })
