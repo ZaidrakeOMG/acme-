@@ -2,20 +2,26 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useRef } from 'react'
 import { CENTRO_POR_DEFECTO, ZOOM_POR_DEFECTO, proveedorActual } from '../../services/mapas'
-import type { UsuarioRastreable } from '../../services/rastreoUsuarios'
+import { textoZona, type UsuarioRastreable, type ZonaGps } from '../../services/rastreoUsuarios'
 
 type Props = {
   usuarios: UsuarioRastreable[]
   seleccionadoId: string | null
   alSeleccionar: (id: string) => void
+  zonas?: ZonaGps[]
+  borrador?: { lat: number; lng: number; radio_m: number } | null
+  alPunto?: (lat: number, lng: number) => void
 }
 
 /** Solo ubicaciones voluntarias de USUARIOS. Aquí no hay folios, jornadas ni rutas. */
-export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSeleccionar }: Props) {
+export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSeleccionar, zonas = [], borrador, alPunto }: Props) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const mapa = useRef<L.Map | null>(null)
   const marcadores = useRef<Map<string, L.Marker>>(new Map())
   const primerAjuste = useRef(false)
+  const capaZonas = useRef<L.LayerGroup | null>(null)
+  const puntoRef = useRef(alPunto)
+  puntoRef.current = alPunto
   const proveedor = useMemo(() => proveedorActual(), [])
 
   useEffect(() => {
@@ -29,9 +35,12 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
       attribution: proveedor.atribucion, maxZoom: proveedor.maxZoom,
     }).addTo(m)
     mapa.current = m
+    capaZonas.current = L.layerGroup().addTo(m)
+    m.on('click', e => puntoRef.current?.(e.latlng.lat, e.latlng.lng))
     return () => {
       try { m.remove() } catch { /* desmontaje después de HMR */ }
       mapa.current = null
+      capaZonas.current = null
       marcadores.current.clear()
       primerAjuste.current = false
     }
@@ -46,7 +55,7 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
       const coord: [number, number] = [u.lat!, u.lng!]
       const seleccionado = u.usuario_id === seleccionadoId
       const texto = document.createElement('span')
-      texto.textContent = u.usuario_nombre + ' · GPS compartido · ' + (u.dispositivo ?? 'dispositivo')
+      texto.textContent = u.usuario_nombre + ' · GPS compartido · ' + (u.dispositivo ?? 'dispositivo') + (textoZona(u) ? ' · ' + textoZona(u) : '')
       // Los iconos HTML evitan el canvas de Leaflet: también funcionan en
       // WebView, Safari y entornos de prueba sin API de lienzo.
       const icono = L.divIcon({
@@ -72,7 +81,7 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
       if (!ids.has(id)) { marcador.remove(); marcadores.current.delete(id) }
     }
     const elegido = visibles.find(u => u.usuario_id === seleccionadoId)
-    if (elegido) {
+    if (elegido && !puntoRef.current) {
       m.setView([elegido.lat!, elegido.lng!], 16, { animate: true })
     } else if (!primerAjuste.current && visibles.length > 0) {
       const limites = L.latLngBounds(visibles.map(u => [u.lat!, u.lng!] as [number, number]))
@@ -80,6 +89,17 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
       primerAjuste.current = true
     }
   }, [usuarios, seleccionadoId, alSeleccionar])
+
+  useEffect(() => {
+    const capa = capaZonas.current
+    if (!capa) return
+    capa.clearLayers()
+    for (const z of zonas.filter(z => z.activa)) {
+      const nombre = document.createElement('span'); nombre.textContent = z.nombre
+      L.circle([z.lat, z.lng], { radius: z.radio_m, color: '#2563eb', fillOpacity: .12, interactive: false }).addTo(capa).bindTooltip(nombre, { permanent: true, direction: 'center' })
+    }
+    if (borrador) L.circle([borrador.lat, borrador.lng], { radius: borrador.radio_m, color: '#a70d2d', dashArray: '5 5', fillOpacity: .18, interactive: false }).addTo(capa)
+  }, [zonas, borrador])
 
   return (
     <div className="relative h-[380px] w-full overflow-hidden rounded-2xl bg-slate-100 sm:h-[550px]">

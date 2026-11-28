@@ -50,7 +50,7 @@ export const MODULOS: Modulo[] = [
   { id: 'operaciones', nombre: 'Rastreo de usuarios en tiempo real',
     descripcion: 'Mapa GPS de usuarios activos con consentimiento, sin folios ni jornadas',
     grupo: 'Operación', ruta: '/operaciones',
-    roles: ['superadmin', 'admin_prestador', 'despachador', 'mesa_control'] },
+    roles: ['superadmin', 'admin_prestador', 'admin_empresa', 'despachador', 'mesa_control'] },
   { id: 'folios', nombre: 'Folios', descripcion: 'Ciclo de vida, validaciones y aprobaciones', grupo: 'Operación',
     ruta: '/folios', roles: ['superadmin', ...PRESTADOR_GESTION, 'admin_empresa', 'admin_un', 'supervisor_operadores', 'operador', 'tecnico'] },
   { id: 'app_campo', nombre: 'App de campo y chat', descripcion: 'Captura, evidencias, firma y modo offline',

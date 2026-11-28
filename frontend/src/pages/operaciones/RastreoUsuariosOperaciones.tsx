@@ -2,8 +2,12 @@ import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, t
 import { Link } from 'react-router'
 import { Encabezado } from '../../components/ui'
 import { NOMBRE_ROL } from '../../config/modulos'
-import { mensajeDeError } from '../../services/api'
-import { listarUsuariosRastreo, type UsuarioRastreable } from '../../services/rastreoUsuarios'
+import { api, mensajeDeError } from '../../services/api'
+import { useAuth } from '../../contexts/AuthContext'
+import { useRecurso } from '../../hooks/useRecurso'
+import { Aviso, Boton, Campo, Selector } from '../../components/ui'
+import type { Tenant, Prestador } from '../../types/api'
+import { listarUsuariosRastreo, listarZonasGps, textoZona, type ZonaGps, type UsuarioRastreable } from '../../services/rastreoUsuarios'
 import type { Rol } from '../../types/api'
 
 const MapaUsuarios = lazy(() => import('./MapaRastreoUsuarios'))
@@ -25,6 +29,20 @@ class ProteccionMapa extends Component<{ children: ReactNode }, { error: boolean
 
 /** Operaciones: SOLAMENTE rastreo de personas, independientemente de otros módulos. */
 export function RastreoUsuariosOperaciones() {
+  const { usuario } = useAuth()
+  const administra = ['superadmin', 'admin_prestador', 'admin_empresa'].includes(usuario?.rol ?? '')
+  const superadmin = usuario?.rol === 'superadmin'
+  const clientes = useRecurso<Tenant[]>(superadmin ? '/tenants' : null)
+  const prestadores = useRecurso<Prestador[]>(superadmin ? '/prestadores' : null)
+  const [zonas, setZonas] = useState<ZonaGps[]>([])
+  const [editor, setEditor] = useState<{ id?: string; nombre: string; lat: string; lng: string; radio: string; ambito: string; activa: boolean } | null>(null)
+  const [errorZona, setErrorZona] = useState<string | null>(null)
+  const [guardandoZona, setGuardandoZona] = useState(false)
+  const cargarZonas = useCallback(async () => {
+    if (!administra) return
+    try { setZonas(await listarZonasGps()); setErrorZona(null) } catch (e) { setErrorZona(mensajeDeError(e)) }
+  }, [administra])
+  useEffect(() => { void cargarZonas() }, [cargarZonas])
   const [usuarios, setUsuarios] = useState<UsuarioRastreable[]>([])
   const [seleccionado, setSeleccionado] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -65,6 +83,22 @@ export function RastreoUsuariosOperaciones() {
 
   const compartiendo = usuarios.filter(u => u.gps_activo).length
   const elegido = usuarios.find(u => u.usuario_id === seleccionado) ?? null
+
+  function abrirZona(z?: ZonaGps) {
+    setErrorZona(null); setSeleccionado(null)
+    setEditor(z ? { id: z.id, nombre: z.nombre, lat: String(z.lat), lng: String(z.lng), radio: String(z.radio_m), ambito: z.tenant_id ? 't:' + z.tenant_id : 'p:' + z.prestador_id, activa: z.activa } : { nombre: '', lat: '', lng: '', radio: '100', ambito: '', activa: true })
+  }
+  const borrador = editor && editor.lat.trim() && editor.lng.trim() && Number.isFinite(+editor.lat) && Number.isFinite(+editor.lng) && Math.abs(+editor.lat) <= 90 && Math.abs(+editor.lng) <= 180 && +editor.radio >= 10 && +editor.radio <= 10000 ? { lat: +editor.lat, lng: +editor.lng, radio_m: +editor.radio } : null
+  async function guardarZona() {
+    if (!editor || guardandoZona) return
+    if (!borrador || editor.nombre.trim().length < 2 || !Number.isInteger(+editor.radio) || (superadmin && !editor.id && !editor.ambito)) { setErrorZona('Completa nombre, organización, centro y radio entre 10 y 10,000 m.'); return }
+    setGuardandoZona(true); setErrorZona(null)
+    try {
+      const params = superadmin && !editor.id ? { tenant_id: editor.ambito.startsWith('t:') ? editor.ambito.slice(2) : undefined, prestador_id: editor.ambito.startsWith('p:') ? editor.ambito.slice(2) : undefined } : undefined
+      await api('/operacion/zonas-gps' + (editor.id ? '/' + editor.id : ''), { metodo: editor.id ? 'PUT' : 'POST', params, cuerpo: { nombre: editor.nombre.trim(), ...borrador, activa: editor.activa } })
+      setEditor(null); await cargarZonas(); await actualizar()
+    } catch (e) { setErrorZona(mensajeDeError(e)) } finally { setGuardandoZona(false) }
+  }
 
   function rastrear(id: string) {
     setSeleccionado(id)
@@ -150,6 +184,7 @@ export function RastreoUsuariosOperaciones() {
                     <strong className="block truncate text-sm text-slate-900">{u.usuario_nombre}</strong>
                     <p className="truncate text-xs text-slate-500">{u.correo}</p>
                     <p className="mt-1 text-xs text-slate-600">{NOMBRE_ROL[u.rol as Rol] ?? u.rol}</p>
+                    {administra && <p className="mt-1 text-xs font-semibold text-slate-700">{textoZona(u)}</p>}
                   </div>
                   <span className={'shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ' +
                     (u.gps_activo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600')}>
@@ -176,10 +211,25 @@ export function RastreoUsuariosOperaciones() {
                 {actualizado ? 'Actualizado: ' + actualizado.toLocaleTimeString() : 'Sin actualizar'}
               </span>
             </div>
+            {administra && <div className="mb-3 space-y-3 rounded-xl border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong>Zonas GPS</strong><Boton onClick={() => abrirZona()} disabled={guardandoZona}>+ Nueva zona</Boton></div>
+              {errorZona && <Aviso>{errorZona}</Aviso>}
+              {zonas.map(z => <div key={z.id} className="flex items-center justify-between gap-2 border-t pt-2 text-sm"><span>{z.nombre} · {z.radio_m} m{!z.activa && ' · Inactiva'}</span><Boton variante="fantasma" disabled={guardandoZona} onClick={() => abrirZona(z)}>Editar</Boton></div>)}
+              {editor && <div className="space-y-2 border-t pt-3">
+                <Campo etiqueta="Nombre de zona" value={editor.nombre} maxLength={120} onChange={e => setEditor({ ...editor, nombre: e.target.value })} />
+                {superadmin && !editor.id && <Selector etiqueta="Organización" value={editor.ambito} onChange={e => setEditor({ ...editor, ambito: e.target.value })} opciones={[{ valor: '', texto: 'Selecciona…' }, ...(prestadores.datos ?? []).map(p => ({ valor: 'p:' + p.id, texto: 'Prestador: ' + p.razon_social })), ...(clientes.datos ?? []).map(t => ({ valor: 't:' + t.id, texto: 'Cliente: ' + t.razon_social }))]} />}
+                <p className="text-xs text-slate-600">Toca el mapa para elegir el centro o introduce coordenadas. Ajusta el radio según el tamaño del sitio.</p>
+                <div className="grid grid-cols-2 gap-2"><Campo etiqueta="Latitud" type="number" step="any" value={editor.lat} onChange={e => setEditor({ ...editor, lat: e.target.value })} /><Campo etiqueta="Longitud" type="number" step="any" value={editor.lng} onChange={e => setEditor({ ...editor, lng: e.target.value })} /></div>
+                <Campo etiqueta="Radio (metros)" type="number" min={10} max={10000} value={editor.radio} onChange={e => setEditor({ ...editor, radio: e.target.value })} />
+                <label className="flex gap-2 text-sm"><input type="checkbox" checked={editor.activa} onChange={e => setEditor({ ...editor, activa: e.target.checked })} /> Zona activa</label>
+                <div className="flex gap-2"><Boton disabled={guardandoZona} onClick={() => void guardarZona()}>Guardar zona</Boton><Boton variante="secundario" disabled={guardandoZona} onClick={() => setEditor(null)}>Cancelar</Boton></div>
+              </div>}
+            </div>}
             <ProteccionMapa>
               <Suspense fallback={<div className="h-[380px] animate-pulse rounded-xl bg-slate-100" role="status">Cargando mapa…</div>}>
                 <MapaUsuarios usuarios={usuarios} seleccionadoId={seleccionado}
-                  alSeleccionar={rastrear} />
+                  alSeleccionar={rastrear} zonas={zonas} borrador={borrador}
+                  alPunto={editor && !guardandoZona ? (lat, lng) => setEditor(prev => prev ? { ...prev, lat: lat.toFixed(6), lng: lng.toFixed(6) } : prev) : undefined} />
               </Suspense>
             </ProteccionMapa>
           </div>
@@ -194,6 +244,7 @@ export function RastreoUsuariosOperaciones() {
               {elegido.gps_activo && elegido.lat != null && elegido.lng != null ? (
                 <>
                   <p className="mt-2 text-sm font-semibold text-emerald-700">Ubicación compartida en tiempo real</p>
+                  {administra && <p className="mt-2 font-semibold text-slate-800">Zona: {textoZona(elegido)}</p>}
                   <p className="mt-1 text-xs text-slate-600">
                     {elegido.dispositivo ?? 'Dispositivo'} · última señal: {' '}
                     {elegido.ultima_at ? new Date(elegido.ultima_at).toLocaleString() : 'sin fecha'}

@@ -15,7 +15,8 @@ from core.errors import ErrorAPI, prohibido
 from core.middleware import contexto_desde_claims
 from core.security import TIPO_ACCESO, decodificar_jwt
 from models.base import Rol
-from schemas.rastreo_usuario import UsuarioEnMapa, UsuarioRastreable
+from schemas.rastreo_usuario import UsuarioEnMapa, UsuarioRastreable, ZonaGpsEntrada, ZonaGpsSalida
+from services import zonas_gps_service as zonas
 from models.operaciones import CerradaPorJornada
 from schemas.comun import RESPUESTAS_ERROR, Mensaje
 from schemas.operaciones import (
@@ -135,9 +136,31 @@ async def usuarios_compartiendo(db: DB, actor: Actor = Depends(DESPACHO)):
 
 @router.get("/usuarios-rastreo", response_model=list[UsuarioRastreable],
             summary="Cuentas activas de la organización y estado de GPS autorizado")
-async def usuarios_rastreo(db: DB, actor: Actor = Depends(DESPACHO)):
+async def usuarios_rastreo(db: DB, actor: Actor = Depends(requiere_rol(*rastreo.ROLES_VISUALIZAN))):
     # Nunca permite iniciar GPS a distancia; solo muestra permiso y última posición vigente.
     return await rastreo.listar_usuarios_rastreables(db, actor)
+
+
+@router.get("/zonas-gps", response_model=list[ZonaGpsSalida])
+async def listar_zonas_gps(db: DB, actor: Actor = Depends(requiere_rol(*zonas.ROLES))):
+    return await zonas.listar(db, actor)
+
+
+@router.post("/zonas-gps", response_model=ZonaGpsSalida, status_code=201)
+async def crear_zona_gps(datos: ZonaGpsEntrada, request: Request, db: DB,
+                         actor: Actor = Depends(requiere_rol(*zonas.ROLES)),
+                         tenant_id: UUID | None = None, prestador_id: UUID | None = None):
+    r = await zonas.guardar(db, actor, datos, request, tenant_id=tenant_id, prestador_id=prestador_id)
+    await db.commit()
+    return r
+
+
+@router.put("/zonas-gps/{zona_id}", response_model=ZonaGpsSalida)
+async def editar_zona_gps(zona_id: UUID, datos: ZonaGpsEntrada, request: Request, db: DB,
+                          actor: Actor = Depends(requiere_rol(*zonas.ROLES))):
+    r = await zonas.guardar(db, actor, datos, request, zona_id=zona_id)
+    await db.commit()
+    return r
 
 
 # ------------------------------------------------------------------ tablero

@@ -44,3 +44,19 @@ class UsuarioRastreable(BaseModel):
     precision_m: float | None = None
     ultima_at: datetime | None = None
     ultimo_acceso_at: datetime | None = None
+    zona_nombre: str | None = None
+    zona_estado: str | None = None
+
+
+class ZonaGpsEntrada(BaseModel):
+    nombre: str = Field(min_length=2, max_length=120)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    radio_m: int = Field(ge=10, le=10000)
+    activa: bool = True
+
+
+class ZonaGpsSalida(ZonaGpsEntrada):
+    id: UUID
+    tenant_id: UUID | None = None
+    prestador_id: UUID | None = None
