@@ -47,8 +47,6 @@ async def _riesgo(db: AsyncSession, alerta: AlertaCatalogo, cual: str) -> int:
         disparada = await _disparar_una_vez(db, alerta, tenant_id=folio.tenant_id, prestador_id=folio.prestador_id,
                                      entidad_tipo="folio", entidad_id=folio.id, datos=datos)
         if disparada:
-            from services.folio_push_eventos import avisar_folio
-            await avisar_folio(db, folio, "sla_riesgo_" + cual, "Folio próximo a vencer", "Revisa el SLA de " + ("respuesta" if cual == "respuesta" else "resolución") + ".")
             if cual == "respuesta": f.riesgo_respuesta_avisado = True
             else: f.riesgo_resolucion_avisado = True
         n += disparada

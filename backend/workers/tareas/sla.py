@@ -132,3 +132,17 @@ def reporte_cierre_jornada() -> dict:
     import asyncio
 
     return asyncio.run(cierre_jornada_async())
+
+
+async def avisos_vencimiento_async(url: str | None = None) -> dict:
+    from services import folio_vencimientos
+    async with sesion_tarea(url=url) as db:
+        resumen = await folio_vencimientos.evaluar(db)
+        await db.commit()
+    return resumen
+
+
+@celery_app.task(name="acma.avisos_vencimiento")
+def avisos_vencimiento() -> dict:
+    import asyncio
+    return asyncio.run(avisos_vencimiento_async())
