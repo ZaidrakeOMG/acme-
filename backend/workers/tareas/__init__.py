@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from core.config import config
+from core.esquema_postgresql import opciones_conexion
 from core.rls import CONTEXTO_SISTEMA, ContextoRLS, SesionRLS
 from models.alertas import AlertaCatalogo
 from models.usuarios import Sesion
@@ -33,7 +34,8 @@ def registrar_evaluador(clave: str):
 
 @asynccontextmanager
 async def sesion_tarea(contexto: ContextoRLS = CONTEXTO_SISTEMA, url: str | None = None):
-    engine = create_async_engine(url or config.database_url, poolclass=NullPool)
+    engine = create_async_engine(url or config.database_url, poolclass=NullPool,
+                                 **opciones_conexion(config.db_schema))
     fabrica = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession, sync_session_class=SesionRLS)
     sesion = fabrica()
     sesion.info["rls"] = contexto
