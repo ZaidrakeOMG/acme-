@@ -27,7 +27,16 @@ async def test_superadmin_restablece_contrasena_y_no_reutiliza(cliente, auth, da
         "email": f"reset.{uuid.uuid4().hex[:8]}@prueba.dev", "nombre": "Prueba reset",
         "rol": "operador", "tenant_id": str(datos["tenant"]), "contrasena": "Prueba#Inicial2026"})
     assert r.status_code == 201, r.text
-    ruta = f"/api/usuarios/{r.json()['id']}/restablecer-contrasena"
+    uid = r.json()["id"]
+    assert r.json()["modulos_habilitados"] is None
+    ruta_usuario = f"/api/usuarios/{uid}"
+    cambio = await cliente.patch(ruta_usuario, headers=h, json={"modulos_habilitados": []})
+    assert cambio.status_code == 200, cambio.text
+    assert cambio.json()["modulos_habilitados"] == []
+    cambio = await cliente.patch(ruta_usuario, headers=h, json={"modulos_habilitados": None})
+    assert cambio.status_code == 200, cambio.text
+    assert cambio.json()["modulos_habilitados"] is None
+    ruta = ruta_usuario + "/restablecer-contrasena"
     nueva = {"contrasena": "Prueba#Nueva2026"}
     assert (await cliente.post(ruta, headers=h, json=nueva)).status_code == 204
     assert (await cliente.post(ruta, headers=h, json=nueva)).status_code == 422
