@@ -29,7 +29,7 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
     const m = L.map(contenedor.current, {
       center: CENTRO_POR_DEFECTO,
       zoom: ZOOM_POR_DEFECTO,
-      preferCanvas: true,
+      preferCanvas: false,
     })
     L.tileLayer(proveedor.url, {
       attribution: proveedor.atribucion, maxZoom: proveedor.maxZoom,
@@ -97,6 +97,11 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
     for (const z of zonas.filter(z => z.activa)) {
       const nombre = document.createElement('span'); nombre.textContent = z.nombre
       L.circle([z.lat, z.lng], { radius: z.radio_m, color: '#2563eb', fillOpacity: .12, interactive: false }).addTo(capa).bindTooltip(nombre, { permanent: true, direction: 'center' })
+    }
+    const m = mapa.current
+    if (m && !primerAjuste.current && !usuarios.some(u => u.gps_activo) && zonas.some(z => z.activa)) {
+      m.fitBounds(L.latLngBounds(zonas.filter(z => z.activa).map(z => [z.lat, z.lng] as [number, number])).pad(.15), { maxZoom: 16 })
+      primerAjuste.current = true
     }
     if (borrador) L.circle([borrador.lat, borrador.lng], { radius: borrador.radio_m, color: '#a70d2d', dashArray: '5 5', fillOpacity: .18, interactive: false }).addTo(capa)
   }, [zonas, borrador])

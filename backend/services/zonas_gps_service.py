@@ -17,6 +17,8 @@ def distancia_m(lat, lng, lat2, lng2):
 def clasificar(lat, lng, precision, zonas):
     if lat is None or lng is None:
         return None, None
+    if not any(z["activa"] for z in zonas):
+        return None, "sin_zonas"
     if precision is None:
         return None, "precision_insuficiente"
     candidatas = []
