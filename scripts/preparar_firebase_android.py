@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "mobile_flutter/android"
 ORIGEN = ROOT / "mobile_flutter/firebase/android/google-services.json"
-PACKAGE = "com.zaidrakeomg.acma"
+PACKAGE = "com.acmaunai.app"
 PROJECT = "acma-cc679"
 
 def preparar():

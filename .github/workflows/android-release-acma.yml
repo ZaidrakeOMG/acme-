@@ -77,7 +77,7 @@ jobs:
           keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/acma-ci-upload.jks" -alias acma-ci -storetype JKS -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ACMA CI test" -storepass CIonly123 -keypass CIonly123
           printf "storePassword=CIonly123\nkeyPassword=CIonly123\nkeyAlias=acma-ci\nstoreFile=%s/acma-ci-upload.jks\n" "$RUNNER_TEMP" > mobile_flutter/android/key.properties
       - name: Configurar firma Gradle y API 36
-        run: python scripts/preparar_android_play.py --application-id com.zaidrakeomg.acma --verificar-firma
+        run: python scripts/preparar_android_play.py --application-id com.acmaunai.app --verificar-firma
       - name: Compilar AAB firmado con certificado EFÍMERO (NO APTO PARA PUBLICAR)
         working-directory: mobile_flutter
         run: |

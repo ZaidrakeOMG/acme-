@@ -31,11 +31,7 @@ Se puede instalar manualmente por Android, NO es el archivo preferido para Play.
 ## 2. Preparar identidad del paquete Android
 
 El archivo `GENERAR_AAB_ACMA_PLAYSTORE.bat` utiliza como identificador
-**provisional** `com.zaidrakeomg.acma`. Es un identificador de ejemplo basado
-en el nombre público de GitHub del desarrollador, **no está confirmado como la
-identidad legal ni el nombre final del cliente**. El cliente debe aprobar el
-identificador, el nombre, la titularidad, el icono y la marca antes de subir a
-Google Play. Una vez publicado, no es posible cambiar el ID de una app ya
+`com.acmaunai.app`, elegido para identificar la aplicación corporativa ACMA UNAI sin utilizar el nombre del desarrollador. Confirmar que no existe una publicación anterior con otro ID antes de distribuir. Una vez publicado, no es posible cambiar el ID de una app ya
 publicada manteniendo su ficha e instalaciones.
 
 Si ya existe una ficha de ACMA en Play Console, usar exactamente su
@@ -83,11 +79,11 @@ campos y el archivo JKS existan sin mostrar los secretos. Tanto
 ```bat
 cd /d C:\Users\camil\Downloads\acme-
 git pull --ff-only origin main
-GENERAR_AAB_ACMA_PLAYSTORE.bat https://acme-production-ee493e67.up.railway.app com.zaidrakeomg.acma
+GENERAR_AAB_ACMA_PLAYSTORE.bat https://acme-production-ee493e67.up.railway.app com.acmaunai.app
 ```
 
 **Antes de ejecutar:** confirma el identificador oficial de la empresa. Si
-el cliente aprueba otro ID, sustituye `com.zaidrakeomg.acma` por el definitivo.
+el cliente aprueba otro ID, sustituye `com.acmaunai.app` por el definitivo.
 
 El comando:
 1. crea plataforma Android si falta,

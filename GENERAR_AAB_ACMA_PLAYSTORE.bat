@@ -12,7 +12,11 @@ echo.
 set "ACMA_URL=%~1"
 if not defined ACMA_URL set "ACMA_URL=https://groupacma.com"
 set "ACMA_APPLICATION_ID=%~2"
-if not defined ACMA_APPLICATION_ID set "ACMA_APPLICATION_ID=com.zaidrakeomg.acma"
+if not defined ACMA_APPLICATION_ID set "ACMA_APPLICATION_ID=com.acmaunai.app"
+if /i not "%ACMA_APPLICATION_ID%"=="com.acmaunai.app" (
+  echo [ERROR] El identificador debe coincidir con Firebase: com.acmaunai.app
+  goto :final
+)
 echo Dominio: %ACMA_URL%
 echo Application ID propuesto: %ACMA_APPLICATION_ID%
 echo IMPORTANTE: este ID no se debe cambiar despues de la primera subida a Play.
@@ -54,6 +58,8 @@ if errorlevel 1 (
   echo Consulta docs\despliegue\PLAYSTORE_ANDROID.md
   goto :final
 )
+"%ACMA_PYTHON%" scripts\preparar_firebase_android.py
+if errorlevel 1 goto :final
 pushd mobile_flutter
 echo [4/6] Instalando dependencias Flutter...
 call flutter pub get
@@ -70,7 +76,11 @@ if errorlevel 1 (
   goto :final
 )
 echo [6/6] Generando Android App Bundle (release firmado)...
-call flutter build appbundle --release "--dart-define=ACMA_BASE_URL=%ACMA_URL%"
+if exist firebase-defines.json (
+  call flutter build appbundle --release "--dart-define=ACMA_BASE_URL=%ACMA_URL%" --dart-define-from-file=firebase-defines.json
+) else (
+  call flutter build appbundle --release "--dart-define=ACMA_BASE_URL=%ACMA_URL%"
+)
 if errorlevel 1 (
   popd
   echo [ERROR] Fallo la compilacion del AAB. No se puede publicar aun.

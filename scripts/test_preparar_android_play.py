@@ -40,8 +40,8 @@ flutter {
 
 class AndroidPlayTests(unittest.TestCase):
     def test_aplica_id_api_36_y_keystore_release(self):
-        r = play.preparar_gradle(GRADLE_FLUTTER, "com.zaidrakeomg.acma")
-        self.assertIn('applicationId = "com.zaidrakeomg.acma"', r)
+        r = play.preparar_gradle(GRADLE_FLUTTER, "com.acmaunai.app")
+        self.assertIn('applicationId = "com.acmaunai.app"', r)
         self.assertIn("compileSdk = 36", r)
         self.assertIn("targetSdk = 36", r)
         self.assertIn('signingConfig = signingConfigs.getByName("release")', r)
@@ -50,15 +50,15 @@ class AndroidPlayTests(unittest.TestCase):
         self.assertNotIn('signingConfig = signingConfigs.getByName("debug")', r)
 
     def test_idempotente(self):
-        r = play.preparar_gradle(GRADLE_FLUTTER, "com.zaidrakeomg.acma")
-        self.assertEqual(play.preparar_gradle(r, "com.zaidrakeomg.acma"), r)
+        r = play.preparar_gradle(GRADLE_FLUTTER, "com.acmaunai.app")
+        self.assertEqual(play.preparar_gradle(r, "com.acmaunai.app"), r)
 
     def test_exige_id_unico_y_gradle_valido(self):
         for appid in ("com.example.app", "org.test", "com.example", "INVALID_APP", ""):
             with self.subTest(id=appid), self.assertRaises(ValueError):
                 play.preparar_gradle(GRADLE_FLUTTER, appid)
         with self.assertRaises(ValueError):
-            play.preparar_gradle("hello", "com.zaidrakeomg.acma")
+            play.preparar_gradle("hello", "com.acmaunai.app")
 
     def test_firma_ausente_no_pasa(self):
         with tempfile.TemporaryDirectory() as d:

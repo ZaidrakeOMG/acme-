@@ -46,6 +46,8 @@ if not exist "mobile_flutter\android\app\src\main\AndroidManifest.xml" (
 echo [2/5] Verificando dominio HTTPS y permisos Android de produccion...
 "%ACMA_PYTHON%" scripts\preparar_flutter_release_acma.py "%ACMA_URL%"
 if errorlevel 1 goto :final
+"%ACMA_PYTHON%" scripts\preparar_firebase_android.py
+if errorlevel 1 goto :final
 echo [3/5] Instalando dependencias Flutter...
 pushd mobile_flutter
 call flutter pub get
@@ -62,7 +64,11 @@ if errorlevel 1 (
   goto :final
 )
 echo [5/5] Compilando APK RELEASE para el dominio indicado...
-call flutter build apk --release "--dart-define=ACMA_BASE_URL=%ACMA_URL%"
+if exist firebase-defines.json (
+  call flutter build apk --release "--dart-define=ACMA_BASE_URL=%ACMA_URL%" --dart-define-from-file=firebase-defines.json
+) else (
+  call flutter build apk --release "--dart-define=ACMA_BASE_URL=%ACMA_URL%"
+)
 if errorlevel 1 (
   popd
   echo [ERROR] Fallo flutter build apk.
