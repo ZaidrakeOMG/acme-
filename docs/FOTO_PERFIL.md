@@ -1,0 +1,2 @@
+# Fotografía de perfil
+Mi cuenta → Configuración. Todos los usuarios autenticados pueden agregar, cambiar o eliminar su fotografía personal. El servidor valida JPG/PNG/WebP hasta 5 MB, normaliza a JPEG cuadrado de 384 px y quita metadatos; almacena cifrado en tabla privada con RLS por usuario. No usa Firebase Storage ni requiere otro bucket. Alembic 0024 (SQL alternativo disponible). La foto se actualiza en los avatares de la sesión tras guardar; sin foto se conservan iniciales. Pendiente pruebas web, Android y futura compilación iOS.

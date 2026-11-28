@@ -1,3 +1,4 @@
+import { AvatarPerfil } from './FotoPerfil'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
@@ -14,7 +15,7 @@ const GRUPOS: GrupoModulo[] = ['Operación', 'Seguimiento', 'Administración', '
 
 function nombreActual(modulos: Modulo[], pathname: string): string {
   if (pathname === '/') return 'Centro de operaciones'
-  if (pathname === '/seguridad') return 'Seguridad de la cuenta'
+  if (pathname === '/seguridad') return 'Configuración de mi cuenta'
   if (pathname === '/mi-ubicacion') return 'Compartir mi ubicación'
   const encontrados = modulos.filter(m => {
     const ruta = m.ruta.split('?')[0]
@@ -136,7 +137,7 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
           </NavLink>
           <NavLink to="/seguridad" className={estiloEnlace} onClick={alNavegar}>
             <span className="acma-nav-icono"><IconoAcma nombre="seguridad" /></span>
-            <span className="min-w-0 flex-1 truncate">Mi seguridad</span>
+            <span className="min-w-0 flex-1 truncate">Configuración</span>
           </NavLink>
         </div>
       </nav>
@@ -228,7 +229,6 @@ function AppShellContenido() {
   const modulos = useMemo(() => usuario ? modulosDe(usuario.rol, usuario.modulos_habilitados).filter(m => m.ruta) : [], [usuario?.rol, usuario?.modulos_habilitados])
   if (!usuario) return null
   const titulo = nombreActual(modulos, ubicacion.pathname)
-  const iniciales = usuario.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('')
   const volverAlInicio = () => {
     setMenuAbierto(false)
     if (!menuFijado) setMenuDesplegado(false)
@@ -325,7 +325,7 @@ function AppShellContenido() {
         )}
         <div className="acma-sidebar-cuenta relative z-10 mt-3 shrink-0 border-t border-white/10 pt-3">
           <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-            <span className="acma-avatar bg-white/15 text-white">{iniciales || 'AC'}</span>
+            <AvatarPerfil nombre={usuario.nombre} foto={usuario.foto_perfil} className="acma-avatar bg-white/15 text-white" />
             {(anchoMovil || menuVisibleEscritorio) && (
               <div className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-white">Mi cuenta</span>
@@ -364,7 +364,7 @@ function AppShellContenido() {
               <button type="button" aria-label="Opciones de usuario" aria-expanded={perfilAbierto}
                 onClick={() => setPerfilAbierto(v => !v)}
                 className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm transition hover:border-slate-300 hover:bg-slate-50">
-                <span className="acma-avatar bg-[#f8e7eb] text-[#92203b]">{iniciales || 'AC'}</span>
+                <AvatarPerfil nombre={usuario.nombre} foto={usuario.foto_perfil} className="acma-avatar bg-[#f8e7eb] text-[#92203b]" />
                 <span className="hidden max-w-40 min-w-0 text-left xl:block">
                   <span className="block truncate text-xs font-bold text-slate-800">{usuario.nombre}</span>
                   <span className="block truncate text-[11px] text-slate-500">{NOMBRE_ROL[usuario.rol]}</span>
@@ -381,7 +381,7 @@ function AppShellContenido() {
                     <IconoAcma nombre="operaciones" className="h-[18px] w-[18px]" /> Mi ubicación
                   </NavLink>
                   <NavLink to="/seguridad" className="acma-perfil-opcion" onClick={() => setPerfilAbierto(false)}>
-                    <IconoAcma nombre="seguridad" className="h-[18px] w-[18px]" /> Mi seguridad
+                    <IconoAcma nombre="seguridad" className="h-[18px] w-[18px]" /> Configuración
                   </NavLink>
                   <button type="button" onClick={() => { setPerfilAbierto(false); void cerrarSesion() }}
                     className="acma-perfil-opcion w-full text-left text-red-700">

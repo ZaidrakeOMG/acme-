@@ -44,6 +44,7 @@ class Tema(BaseModel):
 
 class PerfilConTema(Perfil):
     tema: Tema
+    foto_perfil: str | None = None
 
 
 class LoginSalida(BaseModel):

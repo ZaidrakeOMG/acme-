@@ -54,6 +54,7 @@ export interface Tema {
 
 export interface PerfilConTema extends Perfil {
   tema: Tema
+  foto_perfil?: string | null
 }
 
 export interface LoginSalida {
