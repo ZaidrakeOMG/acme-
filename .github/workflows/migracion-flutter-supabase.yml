@@ -55,6 +55,10 @@ jobs:
               frontend/src/pages/RoleHub.tsx|\
               frontend/src/pages/catalogos/Catalogos.tsx|\
               frontend/src/pages/folios/Folios.tsx|\
+              frontend/src/pages/folios/comunes.tsx|\
+              frontend/src/pages/folios/FolioDetalle.tsx|\
+              frontend/src/pages/campo/tecnico/MisFolios.tsx|\
+              frontend/src/pages/campo/tecnico/AtencionTecnico.tsx|\
               frontend/src/pages/admin/Unidades.tsx|\
               frontend/src/pages/admin/Usuarios.tsx|\
               frontend/src/pages/admin/Contratos.tsx|\

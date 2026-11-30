@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/folios", tags=["Folios"], responses=RESPUESTAS_E
 
 TODOS = requiere_rol(*Rol)
 CAPTURA = requiere_rol(Rol.superadmin, Rol.operador, Rol.admin_un, Rol.admin_empresa, Rol.supervisor_operadores, Rol.mesa_control,
-                       Rol.tecnico, Rol.despachador)
+                       Rol.despachador)
 ADMIN_TENANT = requiere_rol(Rol.superadmin, Rol.admin_empresa)
 ADMIN_PRESTADOR = requiere_rol(Rol.superadmin, Rol.admin_prestador)
 APROBADORES = requiere_rol(Rol.superadmin, Rol.admin_un, Rol.supervisor_operadores, Rol.admin_empresa)
@@ -189,8 +189,8 @@ async def listar(db: DB, actor: Actor = Depends(TODOS), tenant_id: UUID | None =
 
 @router.post("", response_model=FolioResumen, status_code=201, summary="Capturar folio",
              description="Ejecuta las 8 validaciones automáticas de §6.8.6 en orden. Duplicado con bloqueo total → 409 FOLIO_DUPLICADO_BLOQUEADO; "
-                         "sin bloqueo → 422 JUSTIFICACION_REQUERIDA hasta que se envíe `folio_duplicado_justificacion`. Técnico y Despachador "
-                         "requieren su permiso configurable.")
+                         "sin bloqueo → 422 JUSTIFICACION_REQUERIDA hasta que se envíe `folio_duplicado_justificacion`. "
+                         "El técnico no captura folios; el despachador requiere su permiso configurable.")
 async def crear(datos: FolioEntrada, request: Request, db: DB, actor: Actor = Depends(CAPTURA)):
     folio = await svc.crear(db, actor, datos, request)
     await db.commit()

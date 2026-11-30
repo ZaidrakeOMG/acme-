@@ -140,7 +140,7 @@ describe('Folios', () => {
   })
 
   it('un técnico en ejecución ve Cerrar folio y Pendiente de refacción; el operador no ve acciones', async () => {
-    const f = folio({ estado: 'en_ejecucion', tecnico_id: 't1', tecnico_nombre: 'Tomás Técnico' })
+    const f = folio({ estado: 'en_ejecucion', tecnico_id: perfil('tecnico').id, tecnico_nombre: 'Tomás Técnico' })
     await entrar('tecnico', `/folios/${FOLIO}`, { [`GET /api/folios/${FOLIO}`]: () => ({ json: detalle(f, { acciones: ['cerrado', 'pendiente_refaccion'] }) }) })
     await screen.findByRole('heading', { name: 'CD-000099' })
     expect(screen.getByRole('button', { name: 'Cerrar folio' })).toBeInTheDocument()
@@ -186,5 +186,23 @@ describe('Folios', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Kanban' }))
     const kanban = await screen.findByTestId('kanban')
     expect(within(within(kanban).getByRole('region', { name: 'Cerrado' })).getByTestId('folio-CD-000100')).toBeInTheDocument()
+  })
+})
+
+
+describe('Folios exclusivos del técnico', () => {
+  it('filtra folios ajenos y sin asignar, y no muestra Nuevo folio', async () => {
+    const propio = folio({tecnico_id: perfil('tecnico').id, estado:'asignado'})
+    await entrar('tecnico','/folios',{'GET /api/folios':()=>({json:[propio,folio({id:'otro',numero_folio:'CD-AJENO',tecnico_id:'otro'}),folio({id:'libre',numero_folio:'CD-LIBRE'})]})})
+    expect(await screen.findByText(propio.numero_folio)).toBeInTheDocument()
+    expect(screen.queryByText('CD-AJENO')).not.toBeInTheDocument()
+    expect(screen.queryByText('CD-LIBRE')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link',{name:'Nuevo folio'})).not.toBeInTheDocument()
+  })
+  it.each(['/folios/nuevo','/campo/nuevo'])('bloquea la ruta directa %s', async ruta => {
+    const llamadas = await entrar('tecnico',ruta)
+    await screen.findByText(/no tienes permiso/i)
+    expect(screen.queryByRole('heading',{name:'Nuevo folio'})).not.toBeInTheDocument()
+    expect(llamadas.some(l=>l.clave==='POST /api/folios')).toBe(false)
   })
 })
