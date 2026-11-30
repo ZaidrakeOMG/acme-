@@ -184,6 +184,10 @@ def puede_gestionar(actor: Actor, canal: CanalChat) -> bool:
 async def exigir_participante(db: AsyncSession, actor: Actor, chat: Chat) -> None:
     if actor.es_superadmin:
         return
+    if actor.rol == Rol.tecnico:
+        folio = await db.get(Folio, chat.folio_id)
+        if folio is None or folio.tecnico_id != actor.id:
+            raise no_encontrado("Chat")
     if await participante(db, chat, actor.id) is None:
         raise prohibido("No participas en este chat")
 

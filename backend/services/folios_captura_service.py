@@ -58,8 +58,7 @@ def _unidades_visibles(actor: Actor):
 
 
 def filtro_alcance(actor: Actor):
-    """Operador/Admin UN/Supervisor: sus UNs; Admin empresa: su tenant; técnico: solo asignados a él (o capturados por él,
-    cierra la decisión pendiente 3 de P01); roles del prestador: los tenants que atiende (RLS) y su prestador."""
+    """Operador/Admin UN/Supervisor: sus UNs; Admin empresa: su tenant; técnico: exclusivamente los asignados actualmente a él; roles del prestador: los tenants que atiende (RLS) y su prestador."""
     if actor.es_superadmin:
         return None
     if actor.rol in (Rol.admin_un, Rol.operador, Rol.supervisor_operadores):
@@ -67,7 +66,7 @@ def filtro_alcance(actor: Actor):
     if actor.rol == Rol.admin_empresa:
         return Folio.tenant_id == actor.tenant_id
     if actor.rol == Rol.tecnico:
-        return or_(Folio.tecnico_id == actor.id, Folio.capturado_por == actor.id)
+        return Folio.tecnico_id == actor.id
     return Folio.prestador_id == actor.prestador_id
 
 
@@ -88,10 +87,7 @@ async def exigir_puede_crear(db: AsyncSession, actor: Actor, tenant_id: UUID) ->
     if actor.rol in CREAN_SIEMPRE:
         return
     if actor.rol == Rol.tecnico:
-        permisos = await permisos_service.efectivos_de_tecnico(db, actor.prestador_id, actor.id)
-        if any(p["clave"] == "crear_folio_en_campo" and p["habilitado"] for p in permisos):
-            return
-        raise prohibido("Tu prestador no te habilitó el permiso crear_folio_en_campo")
+        raise prohibido("Los técnicos no pueden crear folios")
     if actor.rol == Rol.despachador:
         permisos = await permisos_service.efectivos_despachador(db, actor.prestador_id, actor.id, tenant_id)
         if any(p["clave"] == "crear_folios" and p["habilitado"] for p in permisos):
@@ -246,6 +242,8 @@ async def _validar_y_resolver(db: AsyncSession, folio: Folio, equipo: Equipo, ti
 
 
 async def crear(db: AsyncSession, actor: Actor, datos: FolioEntrada, request: Request | None, ahora: datetime | None = None) -> Folio:
+    if actor.rol == Rol.tecnico:
+        raise prohibido("Los técnicos no pueden crear folios")
     ahora = ahora or datetime.now(UTC)
     un = await db.get(UnidadNegocio, datos.un_id)
     if un is None:

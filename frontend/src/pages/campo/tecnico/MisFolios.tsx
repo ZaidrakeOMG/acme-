@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { Aviso, Boton, Insignia } from '../../../components/ui'
+import { Aviso, Insignia } from '../../../components/ui'
 import { useConexion } from '../../../hooks/useConexion'
-import { api, mensajeDeError } from '../../../services/api'
+import { useAuth } from '../../../contexts/AuthContext'
+import { mensajeDeError } from '../../../services/api'
 import { foliosCampo, type FolioLocal } from '../../../services/campo'
 import { EstadoInsignia, SeveridadInsignia, antiguedad } from '../../folios/comunes'
 import { MiJornada } from './MiJornada'
@@ -13,17 +14,19 @@ const ACTIVOS = new Set(['asignado', 'reasignado', 'en_camino', 'en_ejecucion', 
 /** App del técnico: folios asignados para hoy y próximos, con estado; las acciones se ejecutan en la atención. */
 export function MisFolios() {
   const { enLinea, pendientes } = useConexion()
+  const { usuario } = useAuth()
   const [folios, setFolios] = useState<FolioLocal[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [puedeCrear, setPuedeCrear] = useState(false)
 
   useEffect(() => {
-    foliosCampo({ limite: '200' }).then(setFolios).catch((e) => setError(mensajeDeError(e)))
-    api<{ clave: string; habilitado: boolean }[]>('/configuracion/mis-permisos').then((p) => setPuedeCrear(p.some((x) => x.clave === 'crear_folio_en_campo' && x.habilitado))).catch(() => undefined)
-  }, [enLinea, pendientes])
+    if (!usuario?.id) return
+    let vigente = true
+    foliosCampo({ limite: '200', tecnico_id: usuario.id }).then(lista => { if (vigente) { setFolios(lista.filter(f => f.tecnico_id === usuario.id)); setError(null) } }).catch(e => { if (vigente) { setFolios(null); setError(mensajeDeError(e)) } })
+    return () => { vigente = false }
+  }, [enLinea, pendientes, usuario?.id])
 
   const hoy = new Date().toDateString()
-  const activos = (folios ?? []).filter((f) => ACTIVOS.has(f.estado))
+  const activos = (folios ?? []).filter((f) => f.tecnico_id === usuario?.id && ACTIVOS.has(f.estado))
   const deHoy = activos.filter((f) => new Date(f.capturado_at).toDateString() === hoy || f.estado !== 'asignado')
   const proximos = activos.filter((f) => !deHoy.includes(f))
   const Lista = ({ titulo, items }: { titulo: string; items: FolioLocal[] }) => (
@@ -54,7 +57,6 @@ export function MisFolios() {
           <p className="text-xs uppercase tracking-wide text-slate-500">App del técnico</p>
           <h1 className="text-xl font-semibold text-slate-900">Mis folios</h1>
         </div>
-        {puedeCrear && <Link to="/campo/nuevo"><Boton className="min-h-12 text-base">Nuevo folio</Boton></Link>}
       </div>
       {!enLinea && <Aviso tipo="info">Sin conexión: trabajas con la última lista descargada; tus acciones se encolan.</Aviso>}
       {error && <Aviso>{error}</Aviso>}

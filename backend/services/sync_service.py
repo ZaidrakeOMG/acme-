@@ -183,6 +183,8 @@ async def _aplicar_una(db: AsyncSession, actor: Actor, m, mapa: dict[str, uuid.U
     p = dict(m.payload or {})
     ts = m.timestamp_dispositivo
     if m.tipo == "crear_folio":
+        if actor.rol == Rol.tecnico:
+            raise _Rechazo("PROHIBIDO", "Los técnicos no pueden crear folios")
         if p.get("respuesta_id"):
             p["respuesta_id"] = await _resolver_id(db, actor, mapa, p["respuesta_id"])
         datos = FolioEntrada(**{k: v for k, v in p.items() if k in FolioEntrada.model_fields})

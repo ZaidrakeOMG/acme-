@@ -52,17 +52,19 @@ export function AtencionTecnico() {
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const cargar = useCallback(async () => {
-    if (!folioId) return
+    if (!folioId || !usuario?.id) return
     try {
       const det = await folioCampo(folioId)
-      if (!det) { setError('Folio no disponible sin conexión'); return }
+      if (!det || det.folio.tecnico_id !== usuario.id) { setD(null); setError('Folio no disponible o no asignado a ti'); return }
+      setError(null)
       setD(det)
       const tabla = await transiciones().catch(() => [])
       setDestinos(new Set(tabla.filter((t) => t.origen === det.folio.estado && t.roles.includes('tecnico')).map((t) => t.destino)))
     } catch (e) {
+      setD(null)
       setError(mensajeDeError(e))
     }
-  }, [folioId])
+  }, [folioId, usuario?.id, enLinea])
   useEffect(() => { void cargar() }, [cargar])
   useEffect(() => {
     api<{ clave: string; habilitado: boolean }[]>('/configuracion/mis-permisos').then((p) => setVeCosto(p.some((x) => x.clave === 'ver_costo_refacciones' && x.habilitado))).catch(() => undefined)
@@ -166,6 +168,7 @@ export function AtencionTecnico() {
   }
 
   if (error && !d) return <Aviso>{error}</Aviso>
+  if (d && usuario && d.folio.tecnico_id !== usuario.id) return <Aviso>Folio no asignado a ti</Aviso>
   if (!d || !usuario) return <p className="text-sm text-slate-500">Cargando…</p>
   const f = d.folio
   const acciones = ORDEN_ACCIONES.filter((x) => destinos.has(x))

@@ -3,7 +3,7 @@ import type { HabilidadDeTecnico, Rol } from '../../types/api'
 import type { EstadoFolio, FolioResumen, SeveridadResumen } from '../../types/folios'
 import { NOMBRE_ESTADO } from '../../types/folios'
 
-export const ROLES_CAPTURA: Rol[] = ['superadmin', 'operador', 'admin_un', 'admin_empresa', 'supervisor_operadores', 'mesa_control', 'tecnico', 'despachador']
+export const ROLES_CAPTURA: Rol[] = ['superadmin', 'operador', 'admin_un', 'admin_empresa', 'supervisor_operadores', 'mesa_control', 'despachador']
 export const ROLES_APROBADOR: Rol[] = ['superadmin', 'admin_un', 'supervisor_operadores', 'admin_empresa']
 
 const TONO_ESTADO: Record<EstadoFolio, string> = {

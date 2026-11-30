@@ -42,14 +42,17 @@ export function FolioDetalle() {
     if (!folioId) return
     try {
       const det = await obtenerFolio(folioId)
+      if (usuario?.rol === 'tecnico' && det.folio.tecnico_id !== usuario.id) { setD(null); setError('Folio no asignado a ti'); return }
+      setError(null)
       setD(det)
       setMonto(det.folio.monto_estimado ?? '')
       const tabla = await transiciones()
       setDestinosTabla(new Set(tabla.filter((t) => t.origen === det.folio.estado && (usuario?.rol === 'superadmin' || t.roles.includes(usuario?.rol ?? ''))).map((t) => t.destino)))
     } catch (e) {
+      setD(null)
       setError(mensajeDeError(e))
     }
-  }, [folioId, usuario?.rol])
+  }, [folioId, usuario?.rol, usuario?.id])
 
   useEffect(() => { void cargar() }, [cargar])
 

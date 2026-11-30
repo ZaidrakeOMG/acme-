@@ -23,7 +23,7 @@ export function Folios() {
   const { datos, error, cargando } = useRecurso<FolioResumen[]>('/folios', {
     estado: estado || undefined, un_id: unId || undefined, severidad_id: severidadId || undefined, tipo_folio: tipo || undefined, q: q || undefined,
   })
-  const folios = datos ?? []
+  const folios = useMemo(() => usuario?.rol === 'tecnico' ? (datos ?? []).filter(f => f.tecnico_id === usuario.id) : datos ?? [], [datos, usuario?.rol, usuario?.id])
   const porEstado = useMemo(() => Object.fromEntries(ESTADOS_FOLIO.map((e) => [e, folios.filter((f) => f.estado === e)])) as Record<EstadoFolio, FolioResumen[]>, [folios])
   const puedeCapturar = usuario && ROLES_CAPTURA.includes(usuario.rol)
   const esAprobador = usuario && ROLES_APROBADOR.includes(usuario.rol)
@@ -32,7 +32,7 @@ export function Folios() {
     <div>
       <Encabezado
         titulo="Folios"
-        descripcion="Ciclo de vida de §6.8.6: captura con validaciones automáticas, revisión, aprobación multinivel, asignación y cierre."
+        descripcion={usuario?.rol === 'tecnico' ? 'Consulta únicamente los folios que tienes asignados.' : 'Ciclo de vida de §6.8.6: captura con validaciones automáticas, revisión, aprobación multinivel, asignación y cierre.'}
         acciones={
           <div className="flex flex-wrap gap-2">
             {esAprobador && <Link to="/folios/aprobaciones"><Boton variante="secundario">Aprobaciones</Boton></Link>}
