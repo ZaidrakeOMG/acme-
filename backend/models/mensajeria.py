@@ -39,7 +39,6 @@ class ProveedorMensajeria(str, enum.Enum):
     stub = "stub"
     meta_cloud = "meta_cloud"
     twilio = "twilio"
-    baileys = "baileys"
 
 
 class EstadoEnvioMensajeria(str, enum.Enum):

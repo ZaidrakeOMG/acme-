@@ -547,9 +547,6 @@ async def enviar_notificacion(db: AsyncSession, n: Notificacion, usuario: Usuari
         await _avisar_plantilla(db, plantilla)
         await caer_al_siguiente(db, n, f"plantilla {clave} {plantilla.estado_aprobacion.value}")
         return "omitida", f"plantilla {clave} {plantilla.estado_aprobacion.value}"
-    if proveedores.nombre_proveedor(canal) == "stub" and config.es_produccion:
-        await caer_al_siguiente(db, n, "canal de mensajería sin proveedor real")
-        return "omitida", "canal de mensajería sin proveedor real"
     if not proveedores.permitir(f"{proveedores.nombre_proveedor(canal)}:{n.tenant_id or prestador_id}"):
         return "fallida", "límite de tasa del proveedor alcanzado; se reintenta"
 
@@ -649,15 +646,6 @@ async def reintentar_pendientes(db: AsyncSession, limite: int = 100) -> dict[str
         e164 = telefonos.en_claro(usuario) if usuario else None
         if not e164 or usuario.estado != EstadoRegistro.activo:
             envio.estado, envio.codigo_error = EstadoEnvioMensajeria.rechazado_por_proveedor, "SIN_DESTINO"
-            resumen["agotados"] += 1
-            continue
-        if envio.proveedor.value == "baileys" and (
-            proveedores.nombre_proveedor("whatsapp") != "baileys"
-            or usuario.telefono_verificado_at is None
-            or not telefonos.consentido(usuario, "whatsapp")
-            or usuario.telefono_movil_hash != envio.telefono_destino_hash
-        ):
-            envio.estado, envio.codigo_error = EstadoEnvioMensajeria.rechazado_por_proveedor, "CANAL_O_DESTINO_CAMBIO"
             resumen["agotados"] += 1
             continue
         cfg = await configuracion(db, envio.prestador_id, envio.tenant_id)
