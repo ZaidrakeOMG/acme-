@@ -196,3 +196,21 @@ async def test_rechazo_del_proveedor_invalida_codigo(cliente, auth):
     finally:
         limpiar_stub()
         await quitar_telefono(cliente, auth, SIN_TELEFONO)
+
+
+async def test_modo_real_sin_credenciales_no_cae_al_stub(cliente, auth, monkeypatch):
+    from core.config import config
+    from services.mensajeria.stub import ENVIADOS
+    h = await auth(SIN_TELEFONO)
+    limpiar_stub()
+    try:
+        await cliente.put("/api/usuarios/me/telefono", headers=h, json={"telefono": TELEFONO_PRUEBA})
+        monkeypatch.setattr(config, "sms_modo", "real")
+        monkeypatch.setattr(config, "sms_proveedor", "twilio")
+        monkeypatch.setattr(config, "twilio_auth_token", "")
+        r = await cliente.post("/api/usuarios/me/telefono/codigo?canal=sms", headers=h)
+        assert r.status_code == 200 and r.json()["enviado"] is False
+        assert r.json()["modo"] == "stub" and r.json()["codigo_error"] == "CANAL_NO_CONFIGURADO"
+        assert not ENVIADOS
+    finally:
+        await quitar_telefono(cliente, auth, SIN_TELEFONO)

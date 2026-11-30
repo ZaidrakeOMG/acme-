@@ -79,14 +79,14 @@ function MiCelular({ telefono, alCambiar, alAvisar, alFallar }: {
   const [codigo, setCodigo] = useState('')
   const [pidiendo, setPidiendo] = useState(false)
   const [canalCodigo, setCanalCodigo] = useState<CanalMensajeria>('sms')
-  const [codigoSolicitado, setCodigoSolicitado] = useState(false)
+  const [codigoSolicitado, setCodigoSolicitado] = useState<boolean | null>(null)
 
   async function ejecutar(accion: () => Promise<MiTelefono>, mensaje: string) {
     alFallar(null)
     alAvisar(null)
     try {
       alCambiar(await accion())
-      setCodigoSolicitado(false)
+      setCodigoSolicitado(null)
       setCodigo('')
       alAvisar(mensaje)
     } catch (e) { alFallar(mensajeDeError(e)) }
@@ -151,7 +151,7 @@ function MiCelular({ telefono, alCambiar, alAvisar, alFallar }: {
               <div className="flex flex-wrap items-end gap-2">
                 <Campo etiqueta="Código" value={codigo} inputMode="numeric" maxLength={6}
                   onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-                <Boton disabled={pidiendo || !codigoSolicitado || !/^\d{6}$/.test(codigo)} onClick={() => void ejecutar(() => verificarTelefono(codigo), 'Celular verificado')}>
+                <Boton disabled={pidiendo || codigoSolicitado === false || !/^\d{6}$/.test(codigo)} onClick={() => void ejecutar(() => verificarTelefono(codigo), 'Celular verificado')}>
                   Verificar
                 </Boton>
               </div>

@@ -37,7 +37,7 @@ def nombre_proveedor(canal: str) -> str:
     if modo == "stub":
         return "stub"
     preferido = (config.whatsapp_proveedor if canal == "whatsapp" else config.sms_proveedor).strip().lower()
-    if preferido == "meta_cloud" and config.whatsapp_token and config.whatsapp_numero_id:
+    if canal == "whatsapp" and preferido == "meta_cloud" and config.whatsapp_token and config.whatsapp_numero_id:
         return "meta_cloud"
     if preferido == "twilio" and config.twilio_account_sid and config.twilio_auth_token:
         remitente = config.twilio_remitente_whatsapp if canal == "whatsapp" else config.twilio_remitente_sms

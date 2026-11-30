@@ -72,7 +72,7 @@ function EditorPreferencias() {
                     <div className="flex flex-wrap gap-3">
                       {canales.map((c) => (
                         <label key={c.clave} className="flex items-center gap-1 text-xs">
-                          <input type="checkbox" disabled={guardando} checked={elegidos.includes(c.clave)}
+                          <input type="checkbox" disabled={guardando || cargando} checked={elegidos.includes(c.clave)}
                             onChange={() => void alternar(e.clave, c.clave, e.canales_default)}
                             aria-label={`${e.nombre} por ${c.clave}`} />
                           {c.clave}
