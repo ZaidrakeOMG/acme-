@@ -1,5 +1,7 @@
 """Motor de formularios (§4.3, §6.8.3c): diseño, versiones, asignaciones, catálogos, respuestas y evidencias."""
 import json
+from datetime import date
+from starlette.concurrency import run_in_threadpool
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
@@ -23,7 +25,7 @@ from schemas.formularios import (
 )
 from services import auditoria
 from services.almacenamiento import obtener_almacenamiento
-from services.formularios import servicio as svc
+from services.formularios import servicio as svc, bitacoras
 
 router = APIRouter(prefix="/api/formularios", tags=["Formularios"], responses=RESPUESTAS_ERROR)
 
@@ -56,6 +58,32 @@ def _evidencia_salida(e: FormularioEvidencia, calidad: dict | None = None) -> Ev
                                                          "geolng", "anotaciones_json", "orden", "etiqueta", "hash_sha256")},
                            tipo=e.tipo.value, exif_timestamp=e.exif_timestamp.isoformat() if e.exif_timestamp else None, calidad=calidad or {})
 
+
+# ------------------------------------------------------------------ bitácoras (antes de las rutas UUID)
+LECTURA_BITACORAS = requiere_rol(*bitacoras.ROLES)
+
+@router.get("/bitacoras", summary="Historial de formularios enviados por técnicos")
+async def listar_bitacoras(db: DB, response: Response, actor: Actor = Depends(LECTURA_BITACORAS),
+                           buscar: str = Query("", max_length=120), desde: date | None = None,
+                           hasta: date | None = None, pagina: int = Query(1, ge=1, le=10000),
+                           limite: int = Query(30, ge=1, le=100)):
+    if desde and hasta and desde > hasta:
+        raise ErrorAPI(422, "FECHAS_INVALIDAS", "La fecha inicial debe ser anterior a la final")
+    response.headers["Cache-Control"] = "private, no-store"
+    return await bitacoras.listar(db, actor, buscar, desde, hasta, pagina, limite)
+
+@router.get("/bitacoras/{rid}", summary="Vista de una bitácora")
+async def ver_bitacora(rid: UUID, db: DB, response: Response, actor: Actor = Depends(LECTURA_BITACORAS)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await bitacoras.detalle(db, actor, rid)
+
+@router.get("/bitacoras/{rid}/pdf", summary="Entregable PDF de la bitácora")
+async def pdf_bitacora(rid: UUID, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    detalle = await bitacoras.detalle(db, actor, rid, incluir_imagenes=True)
+    archivo = await run_in_threadpool(bitacoras.pdf_reporte, detalle)
+    return Response(archivo, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="bitacora-{rid}.pdf"',
+        "Cache-Control": "private, no-store"})
 
 # ------------------------------------------------------------------ catálogo
 

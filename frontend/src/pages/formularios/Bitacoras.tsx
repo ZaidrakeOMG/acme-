@@ -1,0 +1,76 @@
+import { useState } from 'react'
+import { Aviso, Boton, Campo, Encabezado, Modal, Tabla, Tarjeta } from '../../components/ui'
+import { useRecurso } from '../../hooks/useRecurso'
+import { api, descargar, mensajeDeError } from '../../services/api'
+import { abrirBlob } from '../../services/minutas'
+
+type Ficha = { id: string; formulario: string; tecnico: string; unidad: string; codigo_unidad: string; enviado_at: string; referencia: string }
+type Detalle = Ficha & { folio: string; version: number; secciones: { titulo: string; campos: { etiqueta: string; valor: string; evidencias: { nombre: string; tipo: string; etiqueta: string }[] }[] }[] }
+type Listado = { filas: Ficha[]; total: number; pagina: number; limite: number }
+const fecha = (v: string) => new Date(v).toLocaleString('es-MX', { timeZone: 'America/Monterrey' })
+
+export function Bitacoras() {
+  const [buscar, setBuscar] = useState('')
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
+  const [pagina, setPagina] = useState(1)
+  const [detalle, setDetalle] = useState<Detalle | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const { datos, error, cargando } = useRecurso<Listado>('/formularios/bitacoras', { buscar, desde: desde || undefined, hasta: hasta || undefined, pagina: String(pagina) })
+  async function ver(id: string) {
+    setOcupado(true); setAviso('')
+    try { setDetalle(await api<Detalle>('/formularios/bitacoras/' + id)) }
+    catch (e) { setAviso(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
+  async function pdf(id: string) {
+    setOcupado(true); setAviso('')
+    try { abrirBlob(await descargar('/formularios/bitacoras/' + id + '/pdf'), 'bitacora-' + id + '.pdf') }
+    catch (e) { setAviso(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
+  return <div className="space-y-4">
+    <Encabezado titulo="Bitácoras" descripcion="Consulta el historial de formularios de los técnicos y genera entregables PDF con portada, respuestas y evidencias. No caducan a los 7 días." />
+    <Tarjeta>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Campo etiqueta="Buscar formulario, técnico o unidad" value={buscar} onChange={e => { setBuscar(e.target.value); setPagina(1) }} />
+        <Campo etiqueta="Desde" type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1) }} />
+        <Campo etiqueta="Hasta" type="date" value={hasta} onChange={e => { setHasta(e.target.value); setPagina(1) }} />
+      </div>
+      {(aviso || error) && <Aviso>{aviso || error}</Aviso>}
+      {cargando ? <p role="status" className="text-sm">Consultando bitácoras…</p> : !error && <Tabla filas={datos?.filas ?? []} columnas={[
+        { titulo: 'Formulario', celda: r => <span className="font-medium">{r.formulario}</span> },
+        { titulo: 'Técnico', celda: r => r.tecnico },
+        { titulo: 'Unidad de negocio', celda: r => [r.codigo_unidad, r.unidad].filter(Boolean).join(' · ') || '—' },
+        { titulo: 'Fecha de envío', celda: r => fecha(r.enviado_at) },
+        { titulo: 'Entregable', celda: r => <div className="flex flex-wrap gap-2">
+          <Boton variante="secundario" disabled={ocupado} onClick={() => void ver(r.id)}>Ver</Boton>
+          <Boton disabled={ocupado} onClick={() => void pdf(r.id)}>PDF</Boton>
+        </div> },
+      ]} />}
+      <div className="mt-3 flex items-center justify-between gap-2 text-sm">
+        <Boton variante="secundario" disabled={pagina <= 1 || cargando} onClick={() => setPagina(p => p - 1)}>Anterior</Boton>
+        <span>{datos?.total ?? 0} registros · Página {pagina}</span>
+        <Boton variante="secundario" disabled={cargando || !datos || pagina * datos.limite >= datos.total} onClick={() => setPagina(p => p + 1)}>Siguiente</Boton>
+      </div>
+    </Tarjeta>
+    <Modal titulo="Detalle de bitácora" abierto={!!detalle} alCerrar={() => setDetalle(null)}>
+      {detalle && <div className="space-y-4">
+        <h3 className="font-semibold text-lg">{detalle.formulario}</h3>
+        <p className="text-sm">{detalle.tecnico} · {fecha(detalle.enviado_at)}</p>
+        <p className="text-sm">UN: {detalle.codigo_unidad} {detalle.unidad || '—'} · Folio: {detalle.folio || '—'} · Versión {detalle.version}</p>
+        {detalle.secciones.map((s,i) => <section key={i}>
+          <h4 className="font-semibold border-b pb-1">{s.titulo}</h4>
+          {s.campos.map((c,j) => <div key={j} className="py-2">
+            <p className="text-xs font-medium text-slate-500">{c.etiqueta}</p>
+            <p className="text-sm whitespace-pre-wrap break-words">{c.valor}</p>
+            {c.evidencias.map((e,k) => <p key={k} className="text-xs text-slate-600">{e.tipo}: {e.etiqueta || e.nombre}</p>)}
+          </div>)}
+        </section>)}
+        {aviso && <Aviso>{aviso}</Aviso>}
+        <Boton disabled={ocupado} onClick={() => void pdf(detalle.id)}>{ocupado ? 'Generando…' : 'Descargar PDF con evidencias'}</Boton>
+      </div>}
+    </Modal>
+  </div>
+}

@@ -41,6 +41,7 @@ export const MODULOS: Modulo[] = [
     grupo: 'Administración', ruta: '/catalogos', roles: ['superadmin', 'admin_prestador', 'admin_empresa', 'admin_un', 'mesa_control', 'despachador'] },
   { id: 'formularios', nombre: 'Formularios dinámicos', descripcion: 'Constructor con 22 tipos de campo, plantillas y versiones',
     grupo: 'Administración', ruta: '/formularios', roles: ['superadmin', 'admin_prestador', 'mesa_control'] },
+  { id: 'bitacoras', nombre: 'Bitácoras', descripcion: 'Historial de formularios enviados por técnicos y entregables PDF', grupo: 'Seguimiento', ruta: '/bitacoras', roles: ['superadmin', 'admin_prestador', 'mesa_control'] },
   { id: 'mis_formularios', nombre: 'Mis formularios', descripcion: 'Formularios dirigidos a tu rol: llenar, reanudar y consultar',
     grupo: 'Operación', ruta: '/mis-formularios', roles: ['superadmin', 'admin_prestador', 'mesa_control', 'despachador', 'tecnico', 'supervisor_prestador', 'direccion_prestador', 'admin_empresa', 'admin_un', 'supervisor_operadores', 'operador'] },
   { id: 'biblioteca', nombre: 'Biblioteca técnica',
