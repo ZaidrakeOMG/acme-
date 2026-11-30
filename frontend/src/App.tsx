@@ -26,6 +26,7 @@ import { ROLES_APROBADOR, ROLES_CAPTURA } from './pages/folios/comunes'
 import { Constructor } from './pages/formularios/Constructor'
 import { Formularios } from './pages/formularios/Formularios'
 import { Llenar } from './pages/formularios/Llenar'
+import { Bitacoras } from './pages/formularios/Bitacoras'
 import { MisFormularios } from './pages/formularios/MisFormularios'
 import { Plantillas } from './pages/formularios/Plantillas'
 import { Autorizaciones } from './pages/preventivos/Autorizaciones'
@@ -75,6 +76,7 @@ const PAGINAS: Record<string, ReactNode> = {
   catalogos: <Catalogos />,
   formularios: <Formularios />,
   mis_formularios: <MisFormularios />,
+  bitacoras: <Bitacoras />,
   folios: <Folios />,
   app_campo: <Campo />,
   preventivos: <Calendario />,
