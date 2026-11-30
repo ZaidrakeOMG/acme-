@@ -135,6 +135,7 @@ class Configuracion(BaseSettings):
     twilio_auth_token: str = ""
     twilio_remitente_sms: str = ""  # número o Messaging Service SID
     twilio_remitente_whatsapp: str = ""  # «whatsapp:+14155238886» en la cuenta de prueba
+    twilio_whatsapp_codigo_content_sid: str = ""  # HX de la plantilla de autenticación aprobada
     twilio_api_url: str = "https://api.twilio.com/2010-04-01"
     # Ventana de 24 h de WhatsApp para mensajes de texto libre tras un mensaje del usuario (§6.1).
     mensajeria_ventana_libre_horas: int = 24

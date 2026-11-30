@@ -365,6 +365,13 @@ def vista_previa(f: MensajeriaPlantilla, valores: dict[str, Any] | None = None) 
 
 def exportar_para_meta(f: MensajeriaPlantilla) -> dict[str, Any]:
     """Formato que pide Meta para someter la plantilla a aprobación (se pega en el panel o se manda por su API)."""
+    if f.clave == "codigo_verificacion":
+        return {"name": f.nombre_proveedor or f"acma_{f.clave}", "language": f.idioma,
+                "category": "AUTHENTICATION", "components": [
+                    {"type": "BODY", "add_security_recommendation": True},
+                    {"type": "FOOTER", "code_expiration_minutes": telefonos.MINUTOS_CODIGO},
+                    {"type": "BUTTONS", "buttons": [{"type": "OTP", "otp_type": "COPY_CODE", "text": "Copiar código"}]},
+                ]}
     componentes: list[dict[str, Any]] = []
     if f.encabezado:
         componentes.append({"type": "HEADER", "format": "TEXT", "text": f.encabezado})
@@ -668,38 +675,68 @@ async def reintentar_pendientes(db: AsyncSession, limite: int = 100) -> dict[str
 # ----------------------------------------------------------------- verificación del teléfono
 
 async def enviar_codigo(db: AsyncSession, usuario: Usuario, canal: str = "sms") -> dict[str, Any]:
-    """Código de un solo uso por el mismo canal. En modo stub el código queda en la bitácora y en el log."""
+    """Solicita el OTP sin confundir el proveedor simulado con un envío real."""
     e164 = telefonos.en_claro(usuario)
     if not e164:
         raise ErrorAPI(409, "SIN_TELEFONO", "Primero guarda tu teléfono móvil")
     if canal not in CANALES:
         canal = "sms"
+    modo = proveedores.modo_de_canal(canal)
+    nombre = proveedores.nombre_proveedor(canal)
+
+    def respuesta(enviado: bool, error: str = "", mensaje: str = "") -> dict[str, Any]:
+        return {"enviado": enviado, "canal": canal, "minutos": telefonos.MINUTOS_CODIGO,
+                "modo": "stub" if nombre == "stub" else modo, "codigo_error": error, "mensaje": mensaje}
+
+    if nombre == "stub" and (config.es_produccion or modo != "stub"):
+        return respuesta(False, "CANAL_NO_CONFIGURADO",
+                         "El canal no tiene un proveedor real configurado. Contacta al administrador o elige otro canal.")
+    if nombre != "stub" and not proveedores.permitir(f"codigo:{usuario.id}", 3):
+        return respuesta(False, "LIMITE_ENVIO", "Demasiadas solicitudes. Espera un minuto antes de pedir otro código.")
+    plantilla = await plantilla_para(db, "codigo_verificacion", canal, usuario.prestador_id)
+    if nombre == "meta_cloud" and (not plantilla or not plantilla.nombre_proveedor
+                                  or plantilla.estado_aprobacion != EstadoAprobacionPlantilla.aprobada):
+        return respuesta(False, "PLANTILLA_NO_APROBADA",
+                         "La plantilla de WhatsApp no está aprobada. Contacta al administrador o usa SMS.")
     codigo = telefonos.nuevo_codigo(usuario)
     await db.flush()
-    plantilla = await plantilla_para(db, "codigo_verificacion", canal, usuario.prestador_id)
     cuerpo = texto.renderizar(plantilla.cuerpo if plantilla else "ACMA: tu codigo es {{1}} ({{2}} min).",
                               [codigo, str(telefonos.MINUTOS_CODIGO)])
     mensaje = texto.MensajeSaliente(canal=canal, telefono=e164, cuerpo=cuerpo,
                                     plantilla_clave="codigo_verificacion",
                                     nombre_proveedor=plantilla.nombre_proveedor if plantilla else "",
+                                    idioma=plantilla.idioma if plantilla else "es_MX",
                                     variables=[codigo, str(telefonos.MINUTOS_CODIGO)],
                                     remitente=proveedores.remitente_de(canal))
-    resultado = await proveedores.obtener(canal).enviar_plantilla(mensaje)
+    try:
+        resultado = await proveedores.obtener(canal).enviar_plantilla(mensaje)
+    except Exception:  # el proveedor no debe dejar un código válido sin confirmación
+        log.warning("Error del proveedor al solicitar código por %s", canal)
+        resultado = texto.Resultado(estado="fallido", codigo_error="ERROR_PROVEEDOR")
+    enviado = resultado.estado == "enviado" and bool(resultado.mensaje_id)
+    if not enviado:
+        usuario.telefono_codigo_hash = None
+        usuario.telefono_codigo_expira_at = None
+        usuario.telefono_codigo_intentos = 0
+        if resultado.estado == "enviado":
+            resultado = texto.Resultado(estado="fallido", codigo_error="SIN_ID_PROVEEDOR")
+    # El OTP nunca debe aparecer en la bitácora persistente ni en errores del proveedor.
+    if nombre != "stub" or not enviado:
+        resultado.detalle = "" if enviado else f"Error del proveedor: {resultado.codigo_error or 'DESCONOCIDO'}"
     registro = MensajeriaEnvio(
         prestador_id=usuario.prestador_id or await _prestador_de_respaldo(db, usuario), tenant_id=usuario.tenant_id,
         usuario_id=usuario.id, evento="telefono.verificacion", canal=CanalMensajeria(canal),
-        proveedor=ProveedorMensajeria(proveedores.nombre_proveedor(canal)),
+        proveedor=ProveedorMensajeria(nombre),
         telefono_destino_hash=usuario.telefono_movil_hash or telefonos.hash_telefono(e164),
         telefono_mascara=usuario.telefono_movil_mascara or telefonos.mascara(e164),
-        plantilla_clave="codigo_verificacion", critico=True, cuerpo_renderizado=cuerpo, intentos=1)
+        plantilla_clave="codigo_verificacion", critico=True, cuerpo_renderizado="Código de verificación [oculto]", intentos=1)
     if registro.prestador_id is not None:
         db.add(registro)
         await db.flush()
         await _aplicar_resultado(db, registro, resultado)
-    log.info("Código de verificación enviado a %s por %s (%s)", usuario.telefono_movil_mascara, canal,
-             resultado.estado)
-    return {"enviado": resultado.estado == "enviado", "canal": canal, "minutos": telefonos.MINUTOS_CODIGO,
-            "modo": proveedores.modo_de_canal(canal), "detalle": resultado.detalle}
+    log.info("Solicitud de verificación a %s por %s (%s)", usuario.telefono_movil_mascara, canal, resultado.estado)
+    return respuesta(enviado, resultado.codigo_error,
+                     "" if enviado else "No se pudo enviar el código. Intenta otro canal o contacta al administrador.")
 
 
 async def _prestador_de_respaldo(db: AsyncSession, usuario: Usuario) -> UUID | None:

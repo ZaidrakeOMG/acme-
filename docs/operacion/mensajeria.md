@@ -200,3 +200,13 @@ desde **Notificaciones → Mi celular**, y queda con su fecha en la bitácora de
 - [ ] Tarifas reales del proveedor en la configuración, y tope mensual acordado con Dirección.
 - [ ] Revisión del área legal del aviso de privacidad del teléfono (pregunta 31 de
       `docs/decisiones_para_validar.md`).
+
+
+## Verificación de celular en Railway
+
+- En producción, el código de verificación no utiliza el proveedor simulado. Si falta configuración, la pantalla muestra el error sin afirmar que se envió un mensaje.
+- SMS: configura `SMS_MODO=real`, `SMS_PROVEEDOR=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` y `TWILIO_REMITENTE_SMS` (número o Messaging Service SID válido).
+- WhatsApp Meta: configura `WHATSAPP_MODO=real`, `WHATSAPP_PROVEEDOR=meta_cloud`, `WHATSAPP_TOKEN` y `WHATSAPP_NUMERO_ID`. Aprueba la plantilla de autenticación `acma_codigo_verificacion` (o el nombre e idioma guardados en ACMA) con botón de copiar código y expiración de 10 minutos. La exportación de ACMA usa el formato AUTHENTICATION.
+- Alternativa WhatsApp Twilio: `WHATSAPP_PROVEEDOR=twilio`, credenciales Twilio, `TWILIO_REMITENTE_WHATSAPP` y `TWILIO_WHATSAPP_CODIGO_CONTENT_SID` con el HX de la plantilla de autenticación aprobada.
+- Las preferencias personales por evento están en Configuración → Preferencias por evento. El consentimiento de WhatsApp/SMS permanece en Notificaciones.
+- Una respuesta aceptada por el proveedor no garantiza entrega: valida con un celular real y revisa la bitácora y los estados del proveedor. No guardes tokens ni secretos en GitHub.

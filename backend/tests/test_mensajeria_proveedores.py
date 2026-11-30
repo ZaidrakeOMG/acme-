@@ -235,3 +235,47 @@ async def test_rls_forzada_en_las_tablas_nuevas(tabla):
         fila = (await db.execute(sql("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = :t"),
                                  {"t": tabla})).one()
         assert fila.relrowsecurity and fila.relforcerowsecurity
+
+
+def test_meta_codigo_usa_plantilla_de_autenticacion():
+    from services.mensajeria.meta_cloud import _mensaje_plantilla
+    m = texto.MensajeSaliente(canal="whatsapp", telefono="+528711234567", cuerpo="codigo",
+                               plantilla_clave="codigo_verificacion", nombre_proveedor="acma_codigo_verificacion",
+                               variables=["123456", "10"])
+    componentes = _mensaje_plantilla(m)["template"]["components"]
+    assert componentes == [
+        {"type": "body", "parameters": [{"type": "text", "text": "123456"}]},
+        {"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": "123456"}]},
+    ]
+
+
+async def test_twilio_codigo_whatsapp_usa_content_sid(monkeypatch):
+    import httpx
+    monkeypatch.setattr(config, "twilio_whatsapp_codigo_content_sid", "HX" + "a" * 32)
+    monkeypatch.setattr(config, "twilio_account_sid", "AC" + "a" * 32)
+    monkeypatch.setattr(config, "twilio_auth_token", "prueba")
+    capturado = {}
+    async def post(self, url, **kwargs):
+        capturado.update(kwargs["data"])
+        return httpx.Response(201, json={"sid": "SM123"})
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    m = texto.MensajeSaliente(canal="whatsapp", telefono="+528711234567", cuerpo="codigo",
+                               plantilla_clave="codigo_verificacion", variables=["123456", "10"],
+                               remitente="whatsapp:+15005550006")
+    resultado = await ProveedorTwilio().enviar_plantilla(m)
+    assert resultado.estado == "enviado"
+    assert capturado["ContentSid"] == config.twilio_whatsapp_codigo_content_sid
+    assert json.loads(capturado["ContentVariables"]) == {"1": "123456"}
+    assert "Body" not in capturado
+
+
+async def test_exportar_codigo_meta_es_authentication(cliente, auth):
+    p = await plantilla(cliente, auth, "codigo_verificacion", "whatsapp")
+    r = await cliente.get(f"/api/mensajeria/plantillas/{p['id']}/exportar", headers=await auth(AP))
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["category"] == "AUTHENTICATION"
+    body, footer, buttons = data["components"]
+    assert body == {"type": "BODY", "add_security_recommendation": True}
+    assert footer == {"type": "FOOTER", "code_expiration_minutes": 10}
+    assert buttons["buttons"][0]["otp_type"] == "COPY_CODE"

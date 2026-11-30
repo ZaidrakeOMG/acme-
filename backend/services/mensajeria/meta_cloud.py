@@ -23,7 +23,11 @@ PERMANENTES = {131026, 131047, 131051, 132000, 132001, 132005, 132007, 132012, 1
 
 def _mensaje_plantilla(m: MensajeSaliente) -> dict:
     componentes: list[dict] = []
-    if m.variables:
+    if m.plantilla_clave == "codigo_verificacion" and m.variables:
+        codigo = {"type": "text", "text": str(m.variables[0])}
+        componentes.extend([{"type": "body", "parameters": [codigo]},
+                            {"type": "button", "sub_type": "url", "index": "0", "parameters": [codigo]}])
+    elif m.variables:
         componentes.append({"type": "body",
                             "parameters": [{"type": "text", "text": str(v)} for v in m.variables]})
     for indice, boton in enumerate(b for b in m.botones if b.get("tipo") == "url"):

@@ -96,6 +96,9 @@ jobs:
               frontend/src/components/SelectorApariencia.tsx|\
               frontend/src/main.tsx|\
               frontend/src/pages/Seguridad.tsx|\
+              frontend/src/pages/Notificaciones.tsx|\
+              frontend/src/components/PreferenciasNotificaciones.tsx|\
+              frontend/src/services/mensajeria.ts|\
               frontend/src/pages/admin/Alertas.tsx|\
               frontend/src/pages/admin/Organizaciones.tsx|\
               frontend/src/pages/catalogos/pestanas/EditorCatalogoManual.tsx|\
@@ -111,6 +114,7 @@ jobs:
                 # Se admiten cambios focalizados de sesión, UI y el nuevo asistente
                 # de pruebas DEMO, y el rastreo voluntario de usuarios desde PC, Android o iOS.
                 # También se admiten los archivos concretos de administración, zonas, push, foto y apariencia del PR 43.
+                # Notificaciones: verificación OTP y preferencias en Configuración (alcance web y móvil solicitado).
                 # Los demás módulos y migraciones permanecen protegidos.
                 echo "Cambio de alcance aprobado permitido: $archivo"
                 ;;

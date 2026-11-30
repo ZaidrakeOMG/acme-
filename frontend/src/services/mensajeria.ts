@@ -42,7 +42,7 @@ export const guardarMiTelefono = (telefono: string) =>
   api<MiTelefono>('/usuarios/me/telefono', { metodo: 'PUT', cuerpo: { telefono } })
 export const borrarMiTelefono = () => api<MiTelefono>('/usuarios/me/telefono', { metodo: 'DELETE' })
 export const pedirCodigo = (canal: CanalMensajeria) =>
-  api<{ enviado: boolean; canal: string; minutos: number; modo: string }>(
+  api<{ enviado: boolean; canal: string; minutos: number; modo: string; mensaje?: string; codigo_error?: string }>(
     '/usuarios/me/telefono/codigo', { metodo: 'POST', params: { canal } })
 export const verificarTelefono = (codigo: string) =>
   api<MiTelefono>('/usuarios/me/telefono/verificar', { metodo: 'POST', cuerpo: { codigo } })
