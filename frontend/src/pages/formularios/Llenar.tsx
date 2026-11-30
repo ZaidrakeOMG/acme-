@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { Renderizador } from '../../components/formularios/Renderizador'
 import { Aviso, Boton, Encabezado, Insignia, Modal } from '../../components/ui'
+import { syncEngine } from '../../services/syncEngine'
 import { api, mensajeDeError } from '../../services/api'
 import { crearRespuesta, enviarRespuesta, guardarRespuesta, obtenerEvidencias, obtenerFormulario, obtenerRespuesta } from '../../services/formularios/respuestas'
 import { validar } from '../../services/formularios/validacion'
@@ -28,6 +29,7 @@ export function Llenar() {
   const [confirmar, setConfirmar] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const envioEnCurso = useRef(false)
+  const guardadoEnCurso = useRef<Promise<unknown>>(Promise.resolve())
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
   const contexto = { tenant_id: params.get('tenant_id'), un_id: params.get('un_id'), equipo_id: params.get('equipo_id') }
 
@@ -56,16 +58,15 @@ export function Llenar() {
     if (!respuesta || respuesta.estado === 'enviado') return
     if (temporizador.current) clearTimeout(temporizador.current)
     setGuardando('guardando')
-    temporizador.current = setTimeout(async () => {
-      try {
+    const persistir = () => {
+      guardadoEnCurso.current = guardadoEnCurso.current.catch(()=>undefined).then(async()=>{
         const r = await guardarRespuesta(respuesta.id, nuevos)
         setRespuesta(r)
         setGuardando('guardado')
-      } catch (e) {
-        setError(mensajeDeError(e))
-        setGuardando('idle')
-      }
-    }, 600)
+      }).catch(e=>{setError(mensajeDeError(e));setGuardando('idle')})
+    }
+    if (!syncEngine.enLinea()) persistir()
+    else temporizador.current = setTimeout(persistir, 600)
   }
 
   function solicitarEnvio() {
@@ -89,6 +90,7 @@ export function Llenar() {
     setError(null)
     try {
       if (temporizador.current) clearTimeout(temporizador.current)
+      await guardadoEnCurso.current
       await guardarRespuesta(respuesta.id, valores)
       const r = await enviarRespuesta(respuesta.id)
       setRespuesta(r)
@@ -102,6 +104,18 @@ export function Llenar() {
     }
   }
 
+  async function guardarYSalir() {
+    if (!respuesta) return
+    setEnviando(true)
+    try {
+      if (temporizador.current) clearTimeout(temporizador.current)
+      await guardadoEnCurso.current
+      await guardarRespuesta(respuesta.id, valores)
+      navegar(-1)
+    } catch(e) {setError(mensajeDeError(e))}
+    finally {setEnviando(false)}
+  }
+
   if (error && (!formulario || !respuesta)) return <Aviso>{error}</Aviso>
   if (!formulario || !respuesta) return <p className="text-slate-500">Cargando formulario…</p>
   const enviado = respuesta.estado === 'enviado'
@@ -110,11 +124,12 @@ export function Llenar() {
     <div className="mx-auto max-w-3xl">
       <Encabezado titulo={formulario.nombre} descripcion={formulario.descripcion || undefined}
                   acciones={<div className="flex items-center gap-2 text-xs text-slate-500">
-                    <Insignia tono={enviado ? 'ok' : 'alerta'}>{enviado ? 'Enviado' : 'En progreso'}</Insignia>
+                    <Insignia tono={enviado && !respuesta.pendiente_sync ? 'ok' : 'alerta'}>{enviado ? (respuesta.pendiente_sync ? 'Pendiente de sincronizar' : 'Enviado') : 'En progreso'}</Insignia>
                     <span>v{respuesta.numero_version}</span>
                     {!enviado && <span>{guardando === 'guardando' ? 'Guardando…' : guardando === 'guardado' ? 'Guardado' : ''}</span>}
                   </div>} />
-      {enviado && <div className="mb-4"><Aviso tipo="exito">Formulario enviado el {new Date(respuesta.enviado_at!).toLocaleString('es-MX')}. Es inmutable; la evidencia adicional va por el chat del folio.</Aviso></div>}
+      {enviado && respuesta.pendiente_sync && <div className="mb-4"><Aviso tipo="info">Formulario guardado en este dispositivo. Se enviará cuando haya conexión y se valide tu sesión.</Aviso></div>}
+      {enviado && !respuesta.pendiente_sync && <div className="mb-4"><Aviso tipo="exito">Formulario enviado el {new Date(respuesta.enviado_at!).toLocaleString('es-MX')}. Es inmutable; la evidencia adicional va por el chat del folio.</Aviso></div>}
       {error && <div className="mb-4"><Aviso>{error}</Aviso></div>}
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <Renderizador esquema={formulario.esquema_json} respuestas={valores} onChange={cambiar} contexto={{ ...contexto, tenant_id: respuesta.tenant_id ?? contexto.tenant_id }}
@@ -123,7 +138,7 @@ export function Llenar() {
       </div>
       {!enviado && (
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Boton variante="secundario" disabled={enviando} onClick={() => navegar(-1)}>Guardar y salir</Boton>
+          <Boton variante="secundario" disabled={enviando} onClick={() => void guardarYSalir()}>Guardar y salir</Boton>
           <Boton disabled={enviando} onClick={solicitarEnvio}>{enviando ? 'Enviando…' : 'Enviar formulario'}</Boton>
         </div>
       )}

@@ -1,17 +1,23 @@
+import { useEffect, useState } from 'react'
+import { useConexion } from '../../hooks/useConexion'
+import { cargarMisFormularios, type MiFormularioLocal } from '../../services/formularios/respuestas'
+import { mensajeDeError } from '../../services/api'
 import { Link } from 'react-router'
 import { Aviso, Boton, Encabezado, Insignia, Tarjeta } from '../../components/ui'
 import { useRecurso } from '../../hooks/useRecurso'
-import type { Formulario, Respuesta } from '../../types/formularios'
-
-interface Mio { formulario: Formulario; en_progreso: Respuesta[]; enviados: number }
+import type { Respuesta } from '../../types/formularios'
 
 /** Formularios publicados dirigidos a mi rol: iniciar, reanudar en progreso y consultar enviados. */
 export function MisFormularios() {
-  const { datos, error } = useRecurso<Mio[]>('/formularios/mis-formularios')
-  const enviados = useRecurso<Respuesta[]>('/formularios/respuestas', { mias: 'true', estado: 'enviado' })
+  const { enLinea, pendientes } = useConexion()
+  const [datos, setDatos] = useState<MiFormularioLocal[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { let vigente=true; cargarMisFormularios().then(d=>{if(vigente){setDatos(d);setError(null)}}).catch(e=>{if(vigente)setError(mensajeDeError(e))}); return ()=>{vigente=false} }, [enLinea, pendientes])
+  const enviados = useRecurso<Respuesta[]>(enLinea ? '/formularios/respuestas' : null, { mias: 'true', estado: 'enviado' })
   return (
     <div className="space-y-6">
       <Encabezado titulo="Mis formularios" descripcion="Formularios dirigidos a tu rol. Puedes reanudar los que dejaste en progreso; los enviados se pueden consultar durante siete días desde su envío." />
+      {!enLinea && <Aviso tipo="info">Mostrando formularios descargados. Los nuevos envíos quedan pendientes de sincronizar.</Aviso>}
       {error && <Aviso>{error}</Aviso>}
       <div className="grid gap-4 sm:grid-cols-2">
         {(datos ?? []).map(({ formulario, en_progreso, enviados: n }) => (
@@ -35,8 +41,8 @@ export function MisFormularios() {
         ))}
         {datos && datos.length === 0 && <p className="text-sm text-slate-500">No hay formularios publicados para tu rol.</p>}
       </div>
-      {enviados.error && <Aviso>{enviados.error}</Aviso>}
-      {enviados.datos && enviados.datos.length > 0 && (
+      {enLinea && enviados.error && <Aviso>{enviados.error}</Aviso>}
+      {enLinea && enviados.datos && enviados.datos.length > 0 && (
         <Tarjeta titulo="Enviados en los últimos 7 días">
           <ul className="divide-y divide-slate-100 text-sm">
             {enviados.datos.map((r) => (

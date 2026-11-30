@@ -29,6 +29,7 @@ export default defineConfig({
       workbox: {
         importScripts: ['sw-push.js'],
         // Solo shell público; datos de campo se almacenan en IndexedDB por cuenta.
+        maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/ws\//, /^\/restablecer\/seguro(?:\/|$)/],
