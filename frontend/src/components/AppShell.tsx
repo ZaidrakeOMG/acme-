@@ -154,7 +154,7 @@ export function AppShell() {
 
 function AppShellContenido() {
   const { bloqueado } = usarMiUbicacion()
-  const { usuario, cerrarSesion } = useAuth()
+  const { usuario, cerrarSesion, modoOffline } = useAuth()
   const indicadoresTestBot = useIndicadoresTestBot(usuario?.id ?? '', usuario?.rol === 'superadmin')
   const [menuAbierto, setMenuAbierto] = useState(false)
   // Fijado: ancho permanente. Desfijado: barra compacta; clic para abrir en Web o Flutter.
@@ -393,6 +393,7 @@ function AppShellContenido() {
           </div>
         </header>
         <main id="contenido-acma" className="acma-contenido mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-3 pb-24 pt-5 sm:px-5 sm:pt-7 lg:px-7 xl:px-9 lg:pb-10">
+          {modoOffline && <div role="status" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><strong>Modo sin conexión.</strong> Trabaja con los datos descargados. Los cambios se sincronizarán después de validar tu sesión al recuperar internet.</div>}
           <Outlet />
         </main>
       </div>

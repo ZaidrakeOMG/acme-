@@ -35,6 +35,7 @@ let alExpirarSesion: (() => void) | null = null
 // Al recibir un 401/403 definitivo no se intenta restaurar repetidamente una cookie rechazada.
 let refrescoRechazado = false
 let accesoVenceEn = 0
+let sesionVenceEn: number | undefined
 let revisionAcceso = 0
 
 // El JWT solo circula en memoria entre pestañas del MISMO origen. Nunca se escribe en localStorage.
@@ -84,6 +85,7 @@ export const sesion = {
     refrescoRechazado = false
     tokenAcceso = tokens.access_token
     accesoVenceEn = Date.now() + tokens.expira_en * 1000
+    sesionVenceEn = typeof tokens.sesion_expira_en === 'number' ? Date.now() + tokens.sesion_expira_en * 1000 : undefined
     revisionAcceso += 1
     try {
       localStorage.setItem(CLAVE_SESION, '1')
@@ -96,6 +98,7 @@ export const sesion = {
     refrescoRechazado = true
     tokenAcceso = null
     accesoVenceEn = 0
+    sesionVenceEn = undefined
     revisionAcceso += 1
     try {
       // '0' evita que la cookie httpOnly todavía existente reabra la sesión después
@@ -108,6 +111,7 @@ export const sesion = {
   },
   /** Sin secretos persistidos: solo la marca y la cookie CSRF legible. */
   tieneRefresh: () => !refrescoRechazado && !cierreExplicito() && (hayMarca() || csrfActual() !== null),
+  venceServidor: () => sesionVenceEn,
   accesoPorVencer: () => !tokenAcceso || Date.now() >= accesoVenceEn - 60_000,
   alExpirar(fn: () => void) {
     alExpirarSesion = fn
@@ -170,7 +174,9 @@ export function refrescar(): Promise<boolean> {
             }
             return false
           }
-          sesion.guardar((await r.json()) as Tokens)
+          const tokens = (await r.json()) as Tokens
+          if (!sesion.tieneRefresh()) return false
+          sesion.guardar(tokens)
           return true
         } catch {
           return false

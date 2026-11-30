@@ -28,17 +28,11 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ['sw-push.js'],
-        // Precache del shell y de los módulos de campo; la API va NetworkFirst con respaldo a caché solo en lecturas (P05).
+        // Solo shell público; datos de campo se almacenan en IndexedDB por cuenta.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/ws\//, /^\/restablecer\/seguro(?:\/|$)/],
-        runtimeCaching: [
-          {
-            urlPattern: ({ url, request }) => url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/') && request.method === 'GET' && !url.pathname.endsWith('/stream'),
-            handler: 'NetworkFirst',
-            options: { cacheName: 'acma-api', networkTimeoutSeconds: 8, expiration: { maxEntries: 500, maxAgeSeconds: 7 * 24 * 3600 }, cacheableResponse: { statuses: [200] } },
-          },
-        ],
+        runtimeCaching: [],
       },
     }),
   ],
