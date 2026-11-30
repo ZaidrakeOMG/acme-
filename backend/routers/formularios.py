@@ -324,8 +324,8 @@ async def crear_respuesta(formulario_id: UUID, datos: RespuestaEntrada, request:
 
 @router.get("/respuestas/{respuesta_id}", response_model=RespuestaSalida, summary="Detalle de una respuesta",
             description="Incluye `errores` de validación pendientes si sigue en progreso.")
-async def respuesta(respuesta_id: UUID, db: DB, actor: ActorActual):
-    r = await svc.obtener_respuesta(db, actor, respuesta_id)
+async def respuesta(respuesta_id: UUID, db: DB, actor: ActorActual, mias: bool = False):
+    r = await svc.obtener_respuesta(db, actor, respuesta_id, solo_mias=mias)
     nombre, numero = await _nombre_y_version(db, r)
     errores = await svc.errores_de(db, actor, r) if r.estado.value == "en_progreso" else []
     return _respuesta_salida(r, nombre, numero, errores)
