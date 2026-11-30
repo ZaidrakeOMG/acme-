@@ -28,13 +28,12 @@ async def test_roles_que_capturan_siempre_y_numero_correlativo(cliente, auth, da
     assert (await capturar(cliente, auth, datos, "direccion@acma.dev", esperado=403))["codigo"] == "PROHIBIDO"
 
 
-async def test_tecnico_y_despachador_requieren_permiso_configurable(cliente, auth, datos):
+async def test_tecnico_no_captura_y_despachador_requiere_permiso_configurable(cliente, auth, datos):
     h = await auth(AP)
-    # Técnico sin crear_folio_en_campo (default False) → 403; con el permiso → 201.
-    assert (await capturar(cliente, auth, datos, TEC, esperado=403))["mensaje"].startswith("Tu prestador no te habilitó")
+    # Técnico sin crear_folio_en_campo o con el permiso antiguo habilitado → 403.
+    assert (await capturar(cliente, auth, datos, TEC, esperado=403))["codigo"] == "PROHIBIDO"
     assert (await cliente.put("/api/configuracion/permisos-tecnico", headers=h, json={"valores": {"crear_folio_en_campo": True}})).status_code == 200
-    f = await capturar(cliente, auth, datos, TEC)
-    assert f["capturado_por_nombre"] == "Tomás Técnico"
+    assert (await capturar(cliente, auth, datos, TEC, esperado=403))["codigo"] == "PROHIBIDO"
     await cliente.put("/api/configuracion/permisos-tecnico", headers=h, json={"valores": {"crear_folio_en_campo": False}})
     # Despachador: crear_folios es True por default; al apagarlo para este cliente, 403.
     assert (await capturar(cliente, auth, datos, DES))["estado"] in ("en_revision", "autorizado")
@@ -250,7 +249,7 @@ async def test_alcance_del_listado_por_rol(cliente, auth, datos):
     assert len(await unidades_de(DES)) == len(todos) and len(await unidades_de(MC)) == len(todos)
     tec = await unidades_de(TEC)
     tec_id = next(f["tecnico_id"] for f in tec if f["tecnico_id"])
-    assert all(f["tecnico_id"] == tec_id or f["capturado_por"] == tec_id for f in tec)
+    assert all(f["tecnico_id"] == tec_id for f in tec)
     assert len(await unidades_de(OTRO_AE)) == 0 and len(await unidades_de(OTRO_OP)) == 0
     # Filtros.
     assert all(f["estado"] == "cerrado" for f in await unidades_de(AE, estado="cerrado")) and len(await unidades_de(AE, estado="cerrado")) >= 1
@@ -281,3 +280,43 @@ async def test_rls_forzada_en_tablas_nuevas(datos, tabla):
         fila = (await db.execute(text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = :t"), {"t": tabla})).one()
         assert fila.relrowsecurity and fila.relforcerowsecurity
         assert (await db.execute(text(f"SELECT count(*) FROM {tabla}"))).scalar() == 0  # sin contexto: nada
+
+
+async def test_tecnico_solo_folios_asignados_y_no_captura(cliente, auth, datos):
+    import uuid
+    h = await auth(TEC)
+    yo = (await cliente.get("/api/auth/yo", headers=h)).json()
+    # Caso histórico: un folio creado por el técnico, pero no asignado a él.
+    f = await capturar(cliente, auth, datos, OP)
+    async with nueva_sesion(CONTEXTO_SISTEMA) as db:
+        await db.execute(text("UPDATE folios SET capturado_por=:u, tecnico_id=NULL WHERE id=:f"),
+                         {"u": uuid.UUID(yo["id"]), "f": uuid.UUID(f["id"])})
+        await db.commit()
+    listado = await cliente.get("/api/folios", headers=h, params={"limite":2000})
+    assert listado.status_code == 200, listado.text
+    assert all(x["tecnico_id"] == yo["id"] for x in listado.json())
+    assert f["id"] not in [x["id"] for x in listado.json()]
+    for sufijo in ("", "/historial"):
+        assert (await cliente.get(f"/api/folios/{f['id']}{sufijo}", headers=h)).status_code == 404
+    assert (await cliente.get("/api/folios/verificar-duplicado", headers=h,
+                              params={"equipo_id": f["equipo_id"]})).status_code == 403
+    assert (await capturar(cliente, auth, datos, TEC, esperado=403))["codigo"] == "PROHIBIDO"
+    # La cola offline tampoco puede crear folios, aun con un cliente antiguo.
+    r = await cliente.post("/api/sync/mutaciones", headers=h, json={
+        "dispositivo_id":"prueba-tecnico-no-captura","mutaciones":[{
+            "id_cliente":str(uuid.uuid4()),"tipo":"crear_folio","timestamp_dispositivo":datetime.now(UTC).isoformat(),
+            "payload":{"un_id":f["un_id"],"equipo_id":f["equipo_id"],"tipo_falla_id":f["tipo_falla_id"],
+                       "descripcion":"No autorizado","confirmacion_un":True}}]})
+    assert r.status_code == 200, r.text
+    assert r.json()[0]["resultado"] == "rechazada"
+    assert r.json()[0]["codigo"] == "PROHIBIDO"
+    # Al quedar asignado puede consultarlo; si se retira la asignación deja de verlo.
+    async with nueva_sesion(CONTEXTO_SISTEMA) as db:
+        await db.execute(text("UPDATE folios SET tecnico_id=:u WHERE id=:f"),
+                         {"u":uuid.UUID(yo["id"]),"f":uuid.UUID(f["id"])})
+        await db.commit()
+    assert (await cliente.get(f"/api/folios/{f['id']}",headers=h)).status_code == 200
+    async with nueva_sesion(CONTEXTO_SISTEMA) as db:
+        await db.execute(text("UPDATE folios SET tecnico_id=NULL WHERE id=:f"),{"f":uuid.UUID(f["id"])})
+        await db.commit()
+    assert (await cliente.get(f"/api/folios/{f['id']}",headers=h)).status_code == 404
