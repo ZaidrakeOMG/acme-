@@ -5,9 +5,10 @@ import { NOMBRE_ROL } from '../../config/modulos'
 import { api, mensajeDeError } from '../../services/api'
 import { useAuth } from '../../contexts/AuthContext'
 import { useRecurso } from '../../hooks/useRecurso'
-import { Aviso, Boton, Campo, Selector } from '../../components/ui'
+import { Aviso, Boton, Campo, Selector, Modal } from '../../components/ui'
 import type { Tenant, Prestador } from '../../types/api'
 import { listarUsuariosRastreo, listarZonasGps, textoZona, type ZonaGps, type UsuarioRastreable } from '../../services/rastreoUsuarios'
+import { sateliteDisponible, type TipoMapaRastreo } from '../../services/mapas'
 import type { Rol } from '../../types/api'
 
 const MapaUsuarios = lazy(() => import('./MapaRastreoUsuarios'))
@@ -31,6 +32,9 @@ class ProteccionMapa extends Component<{ children: ReactNode }, { error: boolean
 export function RastreoUsuariosOperaciones() {
   const { usuario } = useAuth()
   const administra = ['superadmin', 'admin_prestador', 'admin_empresa'].includes(usuario?.rol ?? '')
+  const consultaZonas = administra || usuario?.rol === 'direccion_prestador'
+  const [tipoMapa, setTipoMapa] = useState<TipoMapaRastreo>('calles')
+  const [eliminar, setEliminar] = useState<ZonaGps | null>(null)
   const superadmin = usuario?.rol === 'superadmin'
   const clientes = useRecurso<Tenant[]>(superadmin ? '/tenants' : null)
   const prestadores = useRecurso<Prestador[]>(superadmin ? '/prestadores' : null)
@@ -39,9 +43,9 @@ export function RastreoUsuariosOperaciones() {
   const [errorZona, setErrorZona] = useState<string | null>(null)
   const [guardandoZona, setGuardandoZona] = useState(false)
   const cargarZonas = useCallback(async () => {
-    if (!administra) return
+    if (!consultaZonas) { setZonas([]); return }
     try { setZonas(await listarZonasGps()); setErrorZona(null) } catch (e) { setErrorZona(mensajeDeError(e)) }
-  }, [administra])
+  }, [consultaZonas])
   useEffect(() => { void cargarZonas() }, [cargarZonas])
   const [usuarios, setUsuarios] = useState<UsuarioRastreable[]>([])
   const [seleccionado, setSeleccionado] = useState<string | null>(null)
@@ -90,7 +94,7 @@ export function RastreoUsuariosOperaciones() {
   }
   const borrador = editor && editor.lat.trim() && editor.lng.trim() && Number.isFinite(+editor.lat) && Number.isFinite(+editor.lng) && Math.abs(+editor.lat) <= 90 && Math.abs(+editor.lng) <= 180 && +editor.radio >= 10 && +editor.radio <= 10000 ? { lat: +editor.lat, lng: +editor.lng, radio_m: +editor.radio } : null
   async function guardarZona() {
-    if (!editor || guardandoZona) return
+    if (!administra || !editor || guardandoZona) return
     if (!borrador || editor.nombre.trim().length < 2 || !Number.isInteger(+editor.radio) || (superadmin && !editor.id && !editor.ambito)) { setErrorZona('Completa nombre, organización, centro y radio entre 10 y 10,000 m.'); return }
     setGuardandoZona(true); setErrorZona(null)
     try {
@@ -98,6 +102,16 @@ export function RastreoUsuariosOperaciones() {
       await api('/operacion/zonas-gps' + (editor.id ? '/' + editor.id : ''), { metodo: editor.id ? 'PUT' : 'POST', params, cuerpo: { nombre: editor.nombre.trim(), ...borrador, activa: editor.activa } })
       setEditor(null); await cargarZonas(); await actualizar()
     } catch (e) { setErrorZona(mensajeDeError(e)) } finally { setGuardandoZona(false) }
+  }
+
+  async function eliminarZona() {
+    if (!administra || !eliminar || guardandoZona) return
+    setGuardandoZona(true); setErrorZona(null)
+    try {
+      await api('/operacion/zonas-gps/' + eliminar.id, { metodo:'DELETE' })
+      setEliminar(null); setEditor(null); await cargarZonas(); await actualizar()
+    } catch(e) { setErrorZona(mensajeDeError(e)) }
+    finally { setGuardandoZona(false) }
   }
 
   function rastrear(id: string) {
@@ -184,7 +198,7 @@ export function RastreoUsuariosOperaciones() {
                     <strong className="block truncate text-sm text-slate-900">{u.usuario_nombre}</strong>
                     <p className="truncate text-xs text-slate-500">{u.correo}</p>
                     <p className="mt-1 text-xs text-slate-600">{NOMBRE_ROL[u.rol as Rol] ?? u.rol}</p>
-                    {administra && <p className="mt-1 text-xs font-semibold text-slate-700">{textoZona(u)}</p>}
+                    {consultaZonas && <p className="mt-1 text-xs font-semibold text-slate-700">{textoZona(u)}</p>}
                   </div>
                   <span className={'shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ' +
                     (u.gps_activo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600')}>
@@ -211,11 +225,12 @@ export function RastreoUsuariosOperaciones() {
                 {actualizado ? 'Actualizado: ' + actualizado.toLocaleTimeString() : 'Sin actualizar'}
               </span>
             </div>
-            {administra && <div className="mb-3 space-y-3 rounded-xl border border-slate-200 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><strong>Zonas GPS</strong><Boton onClick={() => abrirZona()} disabled={guardandoZona}>+ Nueva zona</Boton></div>
+            <div className="mb-3"><Selector etiqueta="Tipo de mapa" value={tipoMapa} onChange={e => setTipoMapa(e.target.value as TipoMapaRastreo)} opciones={[{valor:'calles',texto:'Calles'},{valor:'relieve',texto:'Relieve / topográfico'},...(sateliteDisponible ? [{valor:'satelite',texto:'Satélite'}] : [])]} /></div>
+            {consultaZonas && <div className="mb-3 space-y-3 rounded-xl border border-slate-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong>Zonas GPS</strong>{administra ? <Boton onClick={() => abrirZona()} disabled={guardandoZona}>+ Nueva zona</Boton> : <span className="text-xs text-slate-500">Solo consulta</span>}</div>
               {errorZona && <Aviso>{errorZona}</Aviso>}
-              {zonas.map(z => <div key={z.id} className="flex items-center justify-between gap-2 border-t pt-2 text-sm"><span>{z.nombre} · {z.radio_m} m{!z.activa && ' · Inactiva'}{superadmin && <small className="block text-slate-500">{z.tenant_id ? (clientes.datos ?? []).find(t => t.id === z.tenant_id)?.razon_social : (prestadores.datos ?? []).find(p => p.id === z.prestador_id)?.razon_social}</small>}</span><Boton variante="fantasma" disabled={guardandoZona} onClick={() => abrirZona(z)}>Editar</Boton></div>)}
-              {editor && <div className="space-y-2 border-t pt-3">
+              {zonas.map(z => <div key={z.id} className="flex items-center justify-between gap-2 border-t pt-2 text-sm"><span>{z.nombre} · {z.radio_m} m{!z.activa && ' · Inactiva'}{superadmin && <small className="block text-slate-500">{z.tenant_id ? (clientes.datos ?? []).find(t => t.id === z.tenant_id)?.razon_social : (prestadores.datos ?? []).find(p => p.id === z.prestador_id)?.razon_social}</small>}</span>{administra && <div className="flex flex-wrap gap-1"><Boton variante="fantasma" disabled={guardandoZona} onClick={() => abrirZona(z)}>Editar</Boton><Boton variante="secundario" disabled={guardandoZona} onClick={() => {setErrorZona(null);setEliminar(z)}}>Eliminar</Boton></div>}</div>)}
+              {administra && editor && <div className="space-y-2 border-t pt-3">
                 <Campo etiqueta="Nombre de zona" value={editor.nombre} maxLength={120} onChange={e => setEditor({ ...editor, nombre: e.target.value })} />
                 {superadmin && !editor.id && <Selector etiqueta="Organización" value={editor.ambito} onChange={e => setEditor({ ...editor, ambito: e.target.value })} opciones={[{ valor: '', texto: 'Selecciona…' }, ...(prestadores.datos ?? []).map(p => ({ valor: 'p:' + p.id, texto: 'Prestador: ' + p.razon_social })), ...(clientes.datos ?? []).map(t => ({ valor: 't:' + t.id, texto: 'Cliente: ' + t.razon_social }))]} />}
                 <p className="text-xs text-slate-600">Toca el mapa para elegir el centro o introduce coordenadas. Ajusta el radio según el tamaño del sitio.</p>
@@ -227,9 +242,9 @@ export function RastreoUsuariosOperaciones() {
             </div>}
             <ProteccionMapa>
               <Suspense fallback={<div className="h-[380px] animate-pulse rounded-xl bg-slate-100" role="status">Cargando mapa…</div>}>
-                <MapaUsuarios usuarios={usuarios} seleccionadoId={seleccionado}
-                  alSeleccionar={rastrear} zonas={zonas} borrador={borrador}
-                  alPunto={editor && !guardandoZona ? (lat, lng) => setEditor(prev => prev ? { ...prev, lat: lat.toFixed(6), lng: lng.toFixed(6) } : prev) : undefined} />
+                <MapaUsuarios tipoMapa={tipoMapa} usuarios={usuarios} seleccionadoId={seleccionado}
+                  alSeleccionar={rastrear} zonas={consultaZonas ? zonas : []} borrador={administra ? borrador : null}
+                  alPunto={administra && editor && !guardandoZona ? (lat, lng) => setEditor(prev => prev ? { ...prev, lat: lat.toFixed(6), lng: lng.toFixed(6) } : prev) : undefined} />
               </Suspense>
             </ProteccionMapa>
           </div>
@@ -244,7 +259,7 @@ export function RastreoUsuariosOperaciones() {
               {elegido.gps_activo && elegido.lat != null && elegido.lng != null ? (
                 <>
                   <p className="mt-2 text-sm font-semibold text-emerald-700">Ubicación compartida en tiempo real</p>
-                  {administra && <p className="mt-2 font-semibold text-slate-800">Zona: {textoZona(elegido)}</p>}
+                  {consultaZonas && <p className="mt-2 font-semibold text-slate-800">Zona: {textoZona(elegido)}</p>}
                   <p className="mt-1 text-xs text-slate-600">
                     {elegido.dispositivo ?? 'Dispositivo'} · última señal: {' '}
                     {elegido.ultima_at ? new Date(elegido.ultima_at).toLocaleString() : 'sin fecha'}
@@ -268,6 +283,11 @@ export function RastreoUsuariosOperaciones() {
           </div>
         </div>
       </section>
+      <Modal titulo="Eliminar zona GPS" abierto={administra && !!eliminar} alCerrar={() => {if (!guardandoZona) setEliminar(null)}}>
+        <p>¿Eliminar la zona {eliminar?.nombre}? Los puntos GPS dejarán de clasificarse contra esta zona.</p>
+        {errorZona && <Aviso>{errorZona}</Aviso>}
+        <div className="mt-4 flex justify-end gap-2"><Boton variante="secundario" disabled={guardandoZona} onClick={() => setEliminar(null)}>Cancelar</Boton><Boton disabled={guardandoZona} onClick={() => void eliminarZona()}>Confirmar eliminación</Boton></div>
+      </Modal>
     </div>
   )
 }

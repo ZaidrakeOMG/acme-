@@ -52,3 +52,22 @@ export function proveedorActual(): ProveedorMapa {
 /** Centro y zoom por defecto: la Ciudad de México, donde están las unidades del demo. */
 export const CENTRO_POR_DEFECTO: [number, number] = [19.4326, -99.1332]
 export const ZOOM_POR_DEFECTO = 12
+
+
+/** Capas intercambiables del rastreo; no altera coordenadas ni geocercas. */
+export type TipoMapaRastreo = 'calles' | 'relieve' | 'satelite'
+export const MAPA_RELIEVE: ProveedorMapa = {
+  id: 'osm', nombre: 'OpenTopoMap', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+  atribucion: 'Datos © OpenStreetMap contributors, SRTM | Estilo © <a href="https://opentopomap.org/about">OpenTopoMap (CC-BY-SA)</a>',
+  maxZoom: 19, requiereLlave: false, disponible: true,
+}
+const llaveSatelite = (import.meta.env.VITE_MAPA_ARCGIS_TOKEN as string | undefined) ?? ''
+export const sateliteDisponible = Boolean(llaveSatelite)
+export function proveedorRastreo(tipo: TipoMapaRastreo): ProveedorMapa {
+  if (tipo === 'relieve') return MAPA_RELIEVE
+  if (tipo === 'satelite' && sateliteDisponible) return {
+    id:'osm', nombre:'Satélite (Esri)', url:'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token='+encodeURIComponent(llaveSatelite),
+    atribucion:'© Esri, Maxar, Earthstar Geographics y GIS User Community', maxZoom:19, requiereLlave:true, disponible:true,
+  }
+  return proveedorActual()
+}
