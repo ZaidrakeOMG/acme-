@@ -52,8 +52,7 @@ jobs:
               frontend/src/components/ui.tsx|\
               frontend/src/components/Buscador.tsx|\
               frontend/src/index.css|\
-              frontend/src/components/ConexionWhatsApp.tsx|\
-              backend/alembic/versions/0025_whatsapp_baileys.py|\
+              backend/alembic/versions/0025_reservada.py|\
               backend/alembic/versions/0026_zonas_gps_permisos.py|\
               frontend/src/pages/formularios/Bitacoras.tsx|\
               frontend/src/pages/folios/comunes.tsx|\
