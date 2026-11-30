@@ -52,6 +52,14 @@ jobs:
               frontend/src/components/ui.tsx|\
               frontend/src/components/Buscador.tsx|\
               frontend/src/index.css|\
+              frontend/src/components/ConexionWhatsApp.tsx|\
+              backend/alembic/versions/0025_whatsapp_baileys.py|\
+              backend/alembic/versions/0026_zonas_gps_permisos.py|\
+              frontend/src/pages/formularios/Bitacoras.tsx|\
+              frontend/src/pages/folios/comunes.tsx|\
+              frontend/src/pages/folios/FolioDetalle.tsx|\
+              frontend/src/pages/campo/tecnico/MisFolios.tsx|\
+              frontend/src/pages/campo/tecnico/AtencionTecnico.tsx|\
               frontend/src/pages/RoleHub.tsx|\
               frontend/src/pages/catalogos/Catalogos.tsx|\
               frontend/src/pages/folios/Folios.tsx|\
