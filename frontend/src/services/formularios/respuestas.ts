@@ -70,7 +70,7 @@ export const enviarRespuesta = (respuestaId: string) => transporte.enviar(respue
 export const subirEvidencia = (respuestaId: string, e: EvidenciaSubida) => transporte.subirEvidencia(respuestaId, e)
 export const eliminarEvidencia = (respuestaId: string, evidenciaId: string) => transporte.eliminarEvidencia(respuestaId, evidenciaId)
 
-export const obtenerRespuesta = (respuestaId: string) => api<Respuesta>(`/formularios/respuestas/${respuestaId}`)
+export const obtenerRespuesta = (respuestaId: string, mias = false) => api<Respuesta>(`/formularios/respuestas/${respuestaId}`, { params: mias ? { mias: true } : {} })
 export const obtenerEvidencias = (respuestaId: string) => api<Evidencia[]>(`/formularios/respuestas/${respuestaId}/evidencias`)
 export const obtenerFormulario = (formularioId: string) => api<Formulario>(`/formularios/${formularioId}`)
 export const descargarEvidencia = (respuestaId: string, evidenciaId: string) => descargar(`/formularios/respuestas/${respuestaId}/evidencias/${evidenciaId}/archivo`)

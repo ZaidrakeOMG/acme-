@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { Renderizador } from '../../components/formularios/Renderizador'
-import { Aviso, Boton, Encabezado, Insignia } from '../../components/ui'
+import { Aviso, Boton, Encabezado, Insignia, Modal } from '../../components/ui'
 import { api, mensajeDeError } from '../../services/api'
 import { crearRespuesta, enviarRespuesta, guardarRespuesta, obtenerEvidencias, obtenerFormulario, obtenerRespuesta } from '../../services/formularios/respuestas'
 import { validar } from '../../services/formularios/validacion'
@@ -25,6 +25,9 @@ export function Llenar() {
   const [error, setError] = useState<string | null>(null)
   const [mostrarErrores, setMostrarErrores] = useState(false)
   const [guardando, setGuardando] = useState<'idle' | 'guardando' | 'guardado'>('idle')
+  const [confirmar, setConfirmar] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const envioEnCurso = useRef(false)
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
   const contexto = { tenant_id: params.get('tenant_id'), un_id: params.get('un_id'), equipo_id: params.get('equipo_id') }
 
@@ -36,7 +39,7 @@ export function Llenar() {
         setFormulario(f)
         api<Calidad>('/formularios/calidad-foto-defaults').then(setCalidad).catch(() => setCalidad(null))
         const existente = params.get('respuesta')
-        const r = existente ? await obtenerRespuesta(existente) : await crearRespuesta(f.id, params.get('origen') ?? 'independiente', contexto, params.get('referencia'))
+        const r = existente ? await obtenerRespuesta(existente, params.get('mias') === 'true') : await crearRespuesta(f.id, params.get('origen') ?? 'independiente', contexto, params.get('referencia'))
         setRespuesta(r)
         setValores(r.respuestas_json)
         const ev = await obtenerEvidencias(r.id)
@@ -65,8 +68,8 @@ export function Llenar() {
     }, 600)
   }
 
-  async function enviar() {
-    if (!formulario || !respuesta) return
+  function solicitarEnvio() {
+    if (!formulario || !respuesta || envioEnCurso.current) return
     setMostrarErrores(true)
     const ctx = { evidencias: Object.fromEntries(Object.entries(evidencias).map(([k, v]) => [k, v.map((e) => ({ tipo: e.tipo }))])), iniciadoAt: new Date(respuesta.iniciado_at) }
     const { errores } = validar(formulario.esquema_json, valores, ctx, true)
@@ -75,18 +78,31 @@ export function Llenar() {
       return
     }
     setError(null)
+    setConfirmar(true)
+  }
+
+  async function enviar() {
+    if (!respuesta || !confirmar || envioEnCurso.current || respuesta.estado === 'enviado') return
+    envioEnCurso.current = true
+    setEnviando(true)
+    setConfirmar(false)
+    setError(null)
     try {
       if (temporizador.current) clearTimeout(temporizador.current)
       await guardarRespuesta(respuesta.id, valores)
       const r = await enviarRespuesta(respuesta.id)
       setRespuesta(r)
       setValores(r.respuestas_json)
+      setGuardando('guardado')
     } catch (e) {
       setError(mensajeDeError(e))
+    } finally {
+      envioEnCurso.current = false
+      setEnviando(false)
     }
   }
 
-  if (error && !formulario) return <Aviso>{error}</Aviso>
+  if (error && (!formulario || !respuesta)) return <Aviso>{error}</Aviso>
   if (!formulario || !respuesta) return <p className="text-slate-500">Cargando formulario…</p>
   const enviado = respuesta.estado === 'enviado'
 
@@ -103,14 +119,21 @@ export function Llenar() {
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <Renderizador esquema={formulario.esquema_json} respuestas={valores} onChange={cambiar} contexto={{ ...contexto, tenant_id: respuesta.tenant_id ?? contexto.tenant_id }}
                       respuestaId={respuesta.id} evidencias={evidencias} onEvidencias={(k, l) => setEvidencias((e) => ({ ...e, [k]: l }))}
-                      soloLectura={enviado} mostrarErrores={mostrarErrores} iniciadoAt={new Date(respuesta.iniciado_at)} calidadDefaults={calidad} />
+                      soloLectura={enviado || enviando} mostrarErrores={mostrarErrores} iniciadoAt={new Date(respuesta.iniciado_at)} calidadDefaults={calidad} />
       </div>
       {!enviado && (
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Boton variante="secundario" onClick={() => navegar(-1)}>Guardar y salir</Boton>
-          <Boton onClick={() => void enviar()}>Enviar formulario</Boton>
+          <Boton variante="secundario" disabled={enviando} onClick={() => navegar(-1)}>Guardar y salir</Boton>
+          <Boton disabled={enviando} onClick={solicitarEnvio}>{enviando ? 'Enviando…' : 'Enviar formulario'}</Boton>
         </div>
       )}
+      <Modal titulo="¿Estás seguro del envío de este formulario?" abierto={confirmar} alCerrar={() => setConfirmar(false)}>
+        <p className="text-sm text-slate-600">Confirma que revisaste y corroboraste toda la información. Una vez enviado, no podrás modificarlo.</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Boton variante="secundario" onClick={() => setConfirmar(false)}>Cancelar y revisar</Boton>
+          <Boton onClick={() => void enviar()}>Confirmar envío</Boton>
+        </div>
+      </Modal>
     </div>
   )
 }
