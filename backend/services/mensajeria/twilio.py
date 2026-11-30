@@ -6,6 +6,7 @@ credenciales las carga la usuaria en `.env` (ver `docs/operacion/mensajeria.md`)
 import base64
 import hashlib
 import hmac
+import json
 import logging
 from urllib.parse import urlencode
 
@@ -34,16 +35,24 @@ class ProveedorTwilio:
         return (config.twilio_remitente_whatsapp if m.canal == "whatsapp" else config.twilio_remitente_sms)
 
     async def enviar_plantilla(self, m: MensajeSaliente) -> Resultado:
+        if m.canal == "whatsapp" and m.plantilla_clave == "codigo_verificacion":
+            sid = config.twilio_whatsapp_codigo_content_sid
+            if not sid.startswith("HX") or not m.variables:
+                return Resultado(estado="fallido", codigo_error="PLANTILLA_NO_CONFIGURADA", permanente=True)
+            return await self._enviar(m, {"ContentSid": sid, "ContentVariables": json.dumps({"1": m.variables[0]})})
         # Twilio envía el cuerpo ya renderizado; la plantilla aprobada se identifica por su `nombre_proveedor`
         # cuando se usa Content API, que es opcional. Con el cuerpo basta para SMS y para WhatsApp de prueba.
         return await self.enviar_texto(m)
 
     async def enviar_texto(self, m: MensajeSaliente) -> Resultado:
+        return await self._enviar(m, {"Body": m.cuerpo})
+
+    async def _enviar(self, m: MensajeSaliente, contenido: dict[str, str]) -> Resultado:
         if not (self.sid and self.token):
             return Resultado(estado="fallido", codigo_error="SIN_CREDENCIALES",
                              detalle="Falta TWILIO_ACCOUNT_SID o TWILIO_AUTH_TOKEN", permanente=True)
         destino = f"whatsapp:{m.telefono}" if m.canal == "whatsapp" else m.telefono
-        datos = {"To": destino, "Body": m.cuerpo}
+        datos = {"To": destino, **contenido}
         remitente = self._remitente(m)
         datos["MessagingServiceSid" if remitente.startswith("MG") else "From"] = remitente
         import httpx

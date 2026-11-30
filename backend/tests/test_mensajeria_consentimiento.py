@@ -160,3 +160,39 @@ async def test_el_aviso_de_privacidad_esta_disponible_para_cualquier_usuario(cli
     cuerpo = r.json()
     assert cuerpo["palabra_baja"] == "BAJA" and cuerpo["palabra_alta"] == "ALTA"
     assert "notificaciones operativas" in cuerpo["texto"] or "avisos operativos" in cuerpo["texto"]
+
+
+async def test_en_produccion_no_se_simula_un_codigo(cliente, auth, monkeypatch):
+    from core.config import config
+    from services.mensajeria.stub import ENVIADOS
+    h = await auth(SIN_TELEFONO)
+    limpiar_stub()
+    try:
+        await cliente.put("/api/usuarios/me/telefono", headers=h, json={"telefono": TELEFONO_PRUEBA})
+        with monkeypatch.context() as m:
+            m.setattr(config, "acma_entorno", "produccion")
+            m.setattr(config, "sms_modo", "stub")
+            r = await cliente.post("/api/usuarios/me/telefono/codigo?canal=sms", headers=h)
+            assert r.status_code == 200 and r.json()["enviado"] is False
+            assert r.json()["codigo_error"] == "CANAL_NO_CONFIGURADO"
+        assert not ENVIADOS
+        r = await cliente.post("/api/usuarios/me/telefono/verificar", headers=h, json={"codigo": "123456"})
+        assert r.status_code == 409 and r.json()["codigo"] == "SIN_CODIGO"
+    finally:
+        await quitar_telefono(cliente, auth, SIN_TELEFONO)
+
+
+async def test_rechazo_del_proveedor_invalida_codigo(cliente, auth):
+    from services.mensajeria.stub import FALLAS
+    h = await auth(SIN_TELEFONO)
+    limpiar_stub()
+    try:
+        await cliente.put("/api/usuarios/me/telefono", headers=h, json={"telefono": TELEFONO_PRUEBA})
+        FALLAS["*"] = ("RED", False)
+        r = await cliente.post("/api/usuarios/me/telefono/codigo?canal=sms", headers=h)
+        assert r.status_code == 200 and r.json()["enviado"] is False
+        r = await cliente.post("/api/usuarios/me/telefono/verificar", headers=h, json={"codigo": "123456"})
+        assert r.status_code == 409 and r.json()["codigo"] == "SIN_CODIGO"
+    finally:
+        limpiar_stub()
+        await quitar_telefono(cliente, auth, SIN_TELEFONO)

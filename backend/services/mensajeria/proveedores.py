@@ -40,7 +40,9 @@ def nombre_proveedor(canal: str) -> str:
     if preferido == "meta_cloud" and config.whatsapp_token and config.whatsapp_numero_id:
         return "meta_cloud"
     if preferido == "twilio" and config.twilio_account_sid and config.twilio_auth_token:
-        return "twilio"
+        remitente = config.twilio_remitente_whatsapp if canal == "whatsapp" else config.twilio_remitente_sms
+        if remitente:
+            return "twilio"
     log.warning("Canal %s en modo %s sin credenciales de %s: se usa el proveedor simulado", canal, modo, preferido)
     return "stub"
 
@@ -61,7 +63,8 @@ def por_nombre(nombre: str) -> ProveedorMensajeria:
 
 def remitente_de(canal: str) -> str:
     if canal == "whatsapp":
-        return config.whatsapp_numero_id or config.twilio_remitente_whatsapp or "stub"
+        return (config.twilio_remitente_whatsapp if nombre_proveedor(canal) == "twilio"
+                else config.whatsapp_numero_id) or "stub"
     return config.twilio_remitente_sms or "stub"
 
 
