@@ -38,3 +38,19 @@ async def test_bitacoras_enviadas_y_permisos(cliente, auth, datos):
     assert (await cliente.get(f"{url}/{rid}/pdf", headers=h)).status_code == 403
     r = await cliente.get(f"{url}/{rid}/pdf", headers=await auth(SA))
     assert r.status_code == 200 and r.content.startswith(b"%PDF-"), r.text[:300]
+
+
+def test_pdf_con_fotografia_incrustada():
+    import base64
+    import io
+    from PIL import Image
+    from services.formularios.bitacoras import pdf_reporte
+    archivo = io.BytesIO()
+    Image.new("RGB", (100, 80), "red").save(archivo, format="JPEG")
+    imagen = "data:image/jpeg;base64," + base64.b64encode(archivo.getvalue()).decode("ascii")
+    d = {"id":"foto","formulario":"Bitácora","tecnico":"Técnico","unidad":"UN","codigo_unidad":"123",
+         "folio":"F1","version":1,"enviado_at":"2026-11-25T12:00:00+00:00",
+         "secciones":[{"titulo":"Evidencia","campos":[{"etiqueta":"Fotografía","valor":"Adjunta","evidencias":[
+             {"nombre":"foto.jpg","tipo":"foto","etiqueta":"","imagen":imagen,"nota":""}]}]}]}
+    pdf = pdf_reporte(d)
+    assert pdf.startswith(b"%PDF-") and b"/Subtype /Image" in pdf

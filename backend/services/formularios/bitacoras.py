@@ -193,9 +193,23 @@ def html_reporte(d):
 
 def pdf_reporte(d):
     # No degradar silenciosamente a un PDF que pierda fotografías o portada.
-    from weasyprint import HTML, default_url_fetcher
-    def solo_datos(url):
-        if not url.startswith("data:image/jpeg;base64,"):
-            raise ValueError("Recurso externo no permitido")
-        return default_url_fetcher(url)
-    return HTML(string=html_reporte(d), url_fetcher=solo_datos).write_pdf()
+    from weasyprint import HTML
+    # API moderna (WeasyPrint 68+). Bloquea acceso a disco, red y redirecciones.
+    try:
+        from weasyprint.urls import URLFetcher
+    except ImportError:
+        # Compatibilidad con instalaciones previas a 68.
+        from weasyprint import default_url_fetcher
+        def solo_datos(url):
+            if not url.startswith("data:image/jpeg;base64,"):
+                raise ValueError("Recurso externo no permitido")
+            return default_url_fetcher(url)
+        fetcher = solo_datos
+    else:
+        class SoloImagenes(URLFetcher):
+            def fetch(self, url, headers=None):
+                if not url.startswith("data:image/jpeg;base64,"):
+                    raise ValueError("Recurso externo no permitido")
+                return super().fetch(url, headers=headers)
+        fetcher = SoloImagenes(allowed_protocols={"data"}, allow_redirects=False)
+    return HTML(string=html_reporte(d), url_fetcher=fetcher).write_pdf()
