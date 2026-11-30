@@ -205,7 +205,7 @@ class MotorSincronizacion {
       // No sellar una respuesta antes de cargar sus evidencias; tampoco adelantar los pasos posteriores.
       const bloqueo = listas.findIndex(m => m.tipo === 'enviar_respuesta' && adjuntos.some(e => e.respuesta_id === m.payload.respuesta_id))
       if (bloqueo >= 0) listas = listas.slice(0, bloqueo)
-      if (listas.length) {
+      if (listas.length && (!this.controlSesion || this.sesionValidada)) {
         await baseLocal.mutaciones_pendientes.bulkPut(listas.map((m) => ({ ...m, estado: 'enviando' as const })))
         try {
           const resultados = await api<{ id_cliente: string; resultado: 'aplicada' | 'duplicada' | 'rechazada'; entidad_id: string | null; codigo: string | null; mensaje: string }[]>(
@@ -231,7 +231,7 @@ class MotorSincronizacion {
         }
       }
       if (!this.controlSesion || this.sesionValidada) await this.subirEvidencias()
-      if (bloqueo >= 0 && !(await baseLocal.evidencias_pendientes.toArray()).some(e => adjuntos.some(a => a.id_cliente === e.id_cliente))) this.programar(0)
+      if (bloqueo >= 0 && (!this.controlSesion || this.sesionValidada) && !(await baseLocal.evidencias_pendientes.toArray()).some(e => adjuntos.some(a => a.id_cliente === e.id_cliente))) this.programar(0)
     } finally {
       this.sincronizando = false
       await this.notificar()
@@ -320,8 +320,8 @@ class MotorSincronizacion {
       const filas = (paquete[entidad] as Record<string, unknown>[] | undefined) ?? []
       for (const fila of filas) {
         const id = String(fila.id)
-        if (fila.activo === false) await baseLocal.catalogos_cache.delete(`${entidad}:${id}`)
-        else await baseLocal.catalogos_cache.put({ clave: `${entidad}:${id}`, entidad, id, updated_at: String(fila.updated_at ?? ''), activo: true, datos: fila })
+        if (fila.activo === false) await db.catalogos_cache.delete(`${entidad}:${id}`)
+        else await db.catalogos_cache.put({ clave: `${entidad}:${id}`, entidad, id, updated_at: String(fila.updated_at ?? ''), activo: true, datos: fila })
         total += 1
       }
     }
@@ -329,26 +329,26 @@ class MotorSincronizacion {
     // aparte del bucle de arriba. Con esto la pantalla «Registrar lectura» también funciona sin señal.
     for (const m of (paquete.medidores as Record<string, unknown>[] | undefined) ?? []) {
       const id = String(m.equipo_medidor_id)
-      await baseLocal.catalogos_cache.put({ clave: `medidores:${id}`, entidad: 'medidores', id, updated_at: String(m.fecha_ultima_lectura ?? ''), activo: true, datos: m })
+      await db.catalogos_cache.put({ clave: `medidores:${id}`, entidad: 'medidores', id, updated_at: String(m.fecha_ultima_lectura ?? ''), activo: true, datos: m })
       total += 1
     }
     for (const f of (paquete.formularios as Record<string, unknown>[] | undefined) ?? []) {
-      await baseLocal.formularios_cache.put({ id: String(f.id), tipo: String(f.tipo), updated_at: String(f.updated_at ?? ''), datos: f })
+      await db.formularios_cache.put({ id: String(f.id), tipo: String(f.tipo), updated_at: String(f.updated_at ?? ''), datos: f })
       total += 1
     }
     if (paquete.formularios_ids) {
       const vigentes = new Set(paquete.formularios_ids as string[])
-      for (const f of await baseLocal.formularios_cache.toArray()) if (!vigentes.has(f.id)) await baseLocal.formularios_cache.delete(f.id)
+      for (const f of await db.formularios_cache.toArray()) if (!vigentes.has(f.id)) await db.formularios_cache.delete(f.id)
     }
     for (const f of (paquete.folios as Record<string, unknown>[] | undefined) ?? []) {
-      await baseLocal.folios_cache.put({ id: String(f.id), numero_folio: String(f.numero_folio), estado: String(f.estado), un_id: String(f.un_id), tecnico_id: (f.tecnico_id as string | null) ?? null, updated_at: String(f.updated_at ?? ''), datos: f })
+      await db.folios_cache.put({ id: String(f.id), numero_folio: String(f.numero_folio), estado: String(f.estado), un_id: String(f.un_id), tecnico_id: (f.tecnico_id as string | null) ?? null, updated_at: String(f.updated_at ?? ''), datos: f })
       total += 1
     }
     if (paquete.folios_ids) {
       const vigentes = new Set(paquete.folios_ids as string[])
-      for (const f of await baseLocal.folios_cache.toArray()) if (!vigentes.has(f.id)) await baseLocal.folios_cache.delete(f.id)
+      for (const f of await db.folios_cache.toArray()) if (!vigentes.has(f.id)) await db.folios_cache.delete(f.id)
     }
-    if (paquete.formulario_por_folio) await baseLocal.metadatos.put({ clave: 'sync.formulario_por_folio', valor: paquete.formulario_por_folio, actualizado: new Date().toISOString() })
+    if (paquete.formulario_por_folio) await db.metadatos.put({ clave: 'sync.formulario_por_folio', valor: paquete.formulario_por_folio, actualizado: new Date().toISOString() })
     // F2-01: la biblioteca viaja como metadatos; el servicio sin conexión decide qué archivos guardar o retirar.
     // Import dinámico a propósito: `bibliotecaOffline` usa `dispositivoId` de este módulo y así no hay ciclo.
     if (paquete.biblioteca) {
@@ -361,7 +361,7 @@ class MotorSincronizacion {
         /* la biblioteca sin conexión es un extra: no debe tumbar el refresco de catálogos */
       }
     }
-    await baseLocal.metadatos.put({ clave: 'sync.desde', valor: paquete.servidor_at, actualizado: new Date().toISOString() })
+    await db.metadatos.put({ clave: 'sync.desde', valor: paquete.servidor_at, actualizado: new Date().toISOString() })
     return total
   }
 

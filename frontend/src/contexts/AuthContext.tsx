@@ -36,12 +36,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [modoOffline, setModoOffline] = useState(false)
   const localRef = useRef(false)
   const restaurando = useRef<Promise<void> | null>(null)
-  const marcarLocal = (valor: boolean) => { localRef.current = valor; setModoOffline(valor) }
+  const marcarLocal = (valor: boolean) => { localRef.current = valor; sesion.modoLocal(valor); setModoOffline(valor) }
   const restaurarLocal = useCallback(async () => {
     const p = sesion.tieneRefresh() ? leerPerfilLocal() : null
     if (!p) return false
+    sesion.modoLocal(true)
     await syncEngine.pausarSesion(true)
-    if (!sesion.tieneRefresh()) return false
+    if (!sesion.tieneRefresh()) { sesion.modoLocal(false); return false }
     seleccionarCuentaLocal(p)
     aplicarTema(p.tema)
     marcarLocal(true)
@@ -128,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (error) {
       if (error instanceof ErrorAPI && (error.estado === 401 || error.estado === 403)) {
+        void syncEngine.pausarSesion().then(() => seleccionarCuentaLocal(null))
         sesion.limpiar()
         borrarPerfilLocal()
         marcarLocal(false)
@@ -159,11 +161,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const alRecuperarConexion = () => {
       if (!sesion.tieneRefresh()) return
-      if (localRef.current) { void reintentarSesion(); return }
+      if (localRef.current) { if (navigator.onLine) void reintentarSesion(); return }
       if (usuarioRestaurado.current) {
         // iPhone/Android pueden reanudar después de horas en segundo plano.
         // Renueva el acceso vencido sin recargar la WebView ni perder formularios.
-        if (sesion.accesoPorVencer()) void refrescar()
+        if (sesion.accesoPorVencer()) void refrescar().then(ok => { if (!ok && sesion.tieneRefresh()) void restaurarLocal() })
       } else {
         void reintentarSesion()
       }

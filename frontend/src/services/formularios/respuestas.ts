@@ -83,9 +83,9 @@ export function desdeBorrador(b: RespuestaBorrador): Respuesta {
     enviado_at:b.estado === 'enviado' ? b.actualizado : null, inmutable:b.estado === 'enviado',
     nombre_formulario:null, errores:[], pendiente_sync:true }
 }
-async function guardarCacheRespuesta(r: Respuesta) {
+async function guardarCacheRespuesta(r: Respuesta, db = baseLocal) {
   if (r.estado !== 'en_progreso') return
-  await baseLocal.respuestas_borrador.put({id:r.id, formulario_id:r.formulario_id, origen:r.origen, referencia_id:r.referencia_id,
+  await db.respuestas_borrador.put({id:r.id, formulario_id:r.formulario_id, origen:r.origen, referencia_id:r.referencia_id,
     contexto:{tenant_id:r.tenant_id, un_id:r.un_id, equipo_id:r.equipo_id}, respuestas:r.respuestas_json,
     estado:r.estado,iniciado_at:r.iniciado_at,actualizado:new Date().toISOString(),creada_offline:false})
 }
@@ -99,7 +99,7 @@ export async function cargarMisFormularios(): Promise<MiFormularioLocal[]> {
       await db.metadatos.put({clave:'mis.formularios', valor:filas.map(x=>({formulario:x.formulario,enviados:x.enviados,en_progreso:[]})), actualizado:new Date().toISOString()})
       const pendientes = await db.mutaciones_pendientes.toArray()
       for (const f of filas) for (const r of f.en_progreso) {
-        if (!pendientes.some(m=>m.payload.respuesta_id===r.id)) await guardarCacheRespuesta(r)
+        if (!pendientes.some(m=>m.payload.respuesta_id===r.id)) await guardarCacheRespuesta(r, db)
       }
     } catch (e) { if (!esSinConexion(e)) throw e }
   }
@@ -118,14 +118,16 @@ export async function cargarMisFormularios(): Promise<MiFormularioLocal[]> {
   })
 }
 export async function obtenerRespuesta(respuestaId: string, mias = false): Promise<Respuesta> {
-  const b = await baseLocal.respuestas_borrador.get(respuestaId)
-  const cola = await baseLocal.mutaciones_pendientes.toArray()
+  const db = baseLocal
+  const b = await db.respuestas_borrador.get(respuestaId)
+  const cola = await db.mutaciones_pendientes.toArray()
   if (b && (!syncEngine.enLinea() || cola.some(m=>m.payload.respuesta_id===respuestaId))) return desdeBorrador(b)
   if (syncEngine.enLinea()) {
     try {
       const id = await syncEngine.resolverId(respuestaId) ?? respuestaId
       const r = await api<Respuesta>(`/formularios/respuestas/${id}`, { params: mias ? { mias: true } : {} })
-      await guardarCacheRespuesta(r)
+      if (db !== baseLocal) throw sinRed()
+      await guardarCacheRespuesta(r, db)
       return r
     } catch(e) { if (!esSinConexion(e)) throw e }
   }
@@ -138,27 +140,33 @@ export function evidenciaLocal(e: EvidenciaPendiente): Evidencia {
     ancho_px:null,alto_px:null,etiqueta:e.etiqueta??null,orden:0,hash_sha256:e.hash_sha256,anotaciones_json:{},calidad:{pendiente:true}}
 }
 export async function obtenerEvidencias(respuestaId: string): Promise<Evidencia[]> {
+  const db = baseLocal
   const id = await syncEngine.resolverId(respuestaId) ?? respuestaId
   let remotas: Evidencia[] = []
   if (syncEngine.enLinea() && (!(await baseLocal.respuestas_borrador.get(respuestaId))?.creada_offline || id !== respuestaId)) {
     try {
       remotas = await api<Evidencia[]>(`/formularios/respuestas/${id}/evidencias`)
-      await baseLocal.metadatos.put({clave:'evidencias:'+id,valor:remotas,actualizado:new Date().toISOString()})
-    } catch(e) { if (!esSinConexion(e)) throw e }
+      if (db !== baseLocal) throw sinRed()
+      await db.metadatos.put({clave:'evidencias:'+id,valor:remotas,actualizado:new Date().toISOString()})
+    } catch(e) { if (!esSinConexion(e)) throw e; remotas = ((await db.metadatos.get('evidencias:'+id))?.valor as Evidencia[] | undefined) ?? [] }
   } else remotas = ((await baseLocal.metadatos.get('evidencias:'+id))?.valor as Evidencia[] | undefined) ?? []
-  const locales = (await baseLocal.evidencias_pendientes.where('respuesta_id').anyOf(respuestaId,id).toArray()).map(evidenciaLocal)
+  if (db !== baseLocal) throw sinRed()
+  const locales = (await db.evidencias_pendientes.where('respuesta_id').anyOf(respuestaId,id).toArray()).map(evidenciaLocal)
   return [...remotas, ...locales.filter(e=>!remotas.some(r=>r.hash_sha256===e.hash_sha256 && r.campo_clave===e.campo_clave))]
 }
 export async function obtenerFormulario(formularioId: string): Promise<Formulario> {
+  const db = baseLocal
   if (syncEngine.enLinea()) {
     try {
       const f = await api<Formulario>(`/formularios/${formularioId}`)
-      await baseLocal.formularios_cache.put({id:f.id,tipo:f.tipo,updated_at:f.updated_at??'',datos:f as unknown as Record<string,unknown>})
+      if (db !== baseLocal) throw sinRed()
+      await db.formularios_cache.put({id:f.id,tipo:f.tipo,updated_at:f.updated_at??'',datos:f as unknown as Record<string,unknown>})
       return f
     } catch(e) { if(!esSinConexion(e)) throw e }
   }
-  const mis = (await baseLocal.metadatos.get('mis.formularios'))?.valor as MiFormularioLocal[] | undefined
-  const f = mis?.find(x=>x.formulario.id===formularioId)?.formulario ?? (await baseLocal.formularios_cache.get(formularioId))?.datos as unknown as Formulario | undefined
+  if (db !== baseLocal) throw sinRed()
+  const mis = (await db.metadatos.get('mis.formularios'))?.valor as MiFormularioLocal[] | undefined
+  const f = mis?.find(x=>x.formulario.id===formularioId)?.formulario ?? (await db.formularios_cache.get(formularioId))?.datos as unknown as Formulario | undefined
   if (!f) throw sinRed()
   return f
 }

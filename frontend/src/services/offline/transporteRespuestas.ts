@@ -54,8 +54,7 @@ export const transporteHibrido: Transporte = {
     await baseLocal.respuestas_borrador.put({ ...b, respuestas, actualizado: new Date().toISOString() })
     const pendientes = await baseLocal.mutaciones_pendientes.where('tipo').equals('guardar_respuesta').toArray()
     const previa = pendientes.find((m) => m.estado === 'pendiente' && m.payload.respuesta_id === respuestaId)
-    if (previa) await syncEngine.actualizarPendiente(previa.id_cliente, { ...previa.payload, respuestas })
-    else await syncEngine.encolar('guardar_respuesta', { respuesta_id: respuestaId, respuestas }, 'Formulario guardado sin conexión')
+    if (!previa || !await syncEngine.actualizarPendiente(previa.id_cliente, { ...previa.payload, respuestas })) await syncEngine.encolar('guardar_respuesta', { respuesta_id: respuestaId, respuestas }, 'Formulario guardado sin conexión')
     return respuestaLocal(respuestaId, b.formulario_id, b.origen, b.contexto as ContextoRespuesta, b.referencia_id, respuestas, 'en_progreso', b.iniciado_at)
   },
 
