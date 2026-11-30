@@ -2,7 +2,7 @@
 sistema para el renderizador, respuestas (parcial / envío con validación en servidor) y evidencias."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -32,6 +32,12 @@ from services.formularios.validacion import Contexto, validar
 from services.transcripcion import transcriptor
 
 ROLES_DISENO = {Rol.superadmin, Rol.admin_prestador}
+ROLES_RESPUESTAS_PROPIAS = (Rol.tecnico, Rol.operador, Rol.supervisor_operadores, Rol.supervisor_prestador, Rol.direccion_prestador)
+
+
+def limite_mis_formularios() -> datetime:
+    return datetime.now(UTC) - timedelta(days=7)
+
 TIPO_EVIDENCIA_POR_CAMPO = {"fotografia": "foto", "firma": "firma", "dibujo": "dibujo", "archivo": "archivo", "audio": "audio"}
 
 
@@ -475,12 +481,14 @@ async def crear_respuesta(db: AsyncSession, actor: Actor, formulario_id: UUID, d
     return r
 
 
-async def obtener_respuesta(db: AsyncSession, actor: Actor, respuesta_id: UUID) -> FormularioRespuesta:
+async def obtener_respuesta(db: AsyncSession, actor: Actor, respuesta_id: UUID, solo_mias: bool = False) -> FormularioRespuesta:
     r = await db.get(FormularioRespuesta, respuesta_id)
     if r is None:
         raise no_encontrado("Respuesta")
-    if actor.rol in (Rol.tecnico, Rol.operador, Rol.supervisor_operadores, Rol.supervisor_prestador, Rol.direccion_prestador) \
-            and r.respondido_por != actor.id:
+    if (solo_mias or actor.rol in ROLES_RESPUESTAS_PROPIAS) and r.respondido_por != actor.id:
+        raise no_encontrado("Respuesta")
+    if (solo_mias or (actor.rol in ROLES_RESPUESTAS_PROPIAS and r.origen == OrigenRespuesta.independiente)) \
+            and r.estado == EstadoRespuesta.enviado and (r.enviado_at is None or r.enviado_at <= limite_mis_formularios()):
         raise no_encontrado("Respuesta")
     return r
 
@@ -598,9 +606,15 @@ async def _geofencing(db: AsyncSession, actor: Actor, r: FormularioRespuesta, es
 async def listar_respuestas(db: AsyncSession, actor: Actor, formulario_id: UUID | None, origen: str | None, referencia_id: UUID | None,
                             estado: str | None, solo_mias: bool, limite: int) -> list[FormularioRespuesta]:
     consulta = select(FormularioRespuesta).order_by(FormularioRespuesta.updated_at.desc()).limit(limite)
-    roles_propios = (Rol.tecnico, Rol.operador, Rol.supervisor_operadores, Rol.supervisor_prestador, Rol.direccion_prestador)
-    if solo_mias or actor.rol in roles_propios:
+    if solo_mias or actor.rol in ROLES_RESPUESTAS_PROPIAS:
         consulta = consulta.where(FormularioRespuesta.respondido_por == actor.id)
+        vigentes = or_(FormularioRespuesta.estado != EstadoRespuesta.enviado,
+                       FormularioRespuesta.enviado_at > limite_mis_formularios())
+        if solo_mias:
+            consulta = consulta.where(vigentes)
+        else:
+            # Las respuestas vinculadas a folios siguen disponibles en su propio flujo.
+            consulta = consulta.where(or_(FormularioRespuesta.origen != OrigenRespuesta.independiente, vigentes))
     if formulario_id:
         consulta = consulta.where(FormularioRespuesta.formulario_id == formulario_id)
     if origen:
@@ -616,6 +630,7 @@ async def mis_formularios(db: AsyncSession, actor: Actor) -> list[tuple[Formular
     publicados = (await db.execute(select(Formulario).where(Formulario.estado == EstadoFormulario.publicado,
                                                             Formulario.es_plantilla_base.is_(False)).order_by(Formulario.nombre))).scalars().all()
     resultado = []
+    limite = limite_mis_formularios()
     for f in publicados:
         if not _puede_responder(actor, f):
             continue
@@ -626,7 +641,7 @@ async def mis_formularios(db: AsyncSession, actor: Actor) -> list[tuple[Formular
             FormularioRespuesta.estado == EstadoRespuesta.en_progreso).order_by(FormularioRespuesta.updated_at.desc()))).scalars().all()
         enviados = (await db.execute(select(func.count()).select_from(FormularioRespuesta).where(
             FormularioRespuesta.formulario_id == f.id, FormularioRespuesta.respondido_por == actor.id,
-            FormularioRespuesta.estado == EstadoRespuesta.enviado))).scalar_one()
+            FormularioRespuesta.estado == EstadoRespuesta.enviado, FormularioRespuesta.enviado_at > limite))).scalar_one()
         resultado.append((f, list(en_progreso), enviados))
     return resultado
 

@@ -41,7 +41,7 @@ jobs:
         run: python -m pip install -r backend/requirements.txt
       - name: Pruebas de cambios y permisos
         working-directory: backend
-        run: python -m pytest -q tests/test_admin_superadmin.py tests/test_permisos_roles.py tests/test_zonas_gps.py tests/test_foto_perfil.py tests/test_folio_vencimientos.py tests/test_push_android.py tests/test_mensajeria_consentimiento.py tests/test_mensajeria_proveedores.py --junitxml=../resultados-backend.xml
+        run: python -m pytest -q tests/test_admin_superadmin.py tests/test_permisos_roles.py tests/test_zonas_gps.py tests/test_foto_perfil.py tests/test_folio_vencimientos.py tests/test_push_android.py tests/test_mensajeria_consentimiento.py tests/test_mensajeria_proveedores.py tests/test_formularios.py::test_mis_formularios_solo_siete_dias_sin_borrar_historial tests/test_bitacoras_formularios.py tests/test_folios_captura.py::test_tecnico_solo_folios_asignados_y_no_captura --junitxml=../resultados-backend.xml
       - name: Guardar informe de pruebas
         if: always()
         uses: actions/upload-artifact@v4

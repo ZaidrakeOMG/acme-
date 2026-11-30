@@ -1,0 +1,56 @@
+from tests.test_formularios import crear_formulario, publicar, TEC, SA, AP, OTRO_AP
+from services.formularios.bitacoras import html_reporte, secciones_de
+
+def test_reporte_conserva_etiquetas_y_escapa_html():
+    secciones = secciones_de({"secciones": [{"titulo": "Cierre", "campos": [{"clave": "a", "etiqueta": "Actividad"}]}]},
+                            {"a": "<script>alert(1)</script>", "otra": False}, {})
+    d = {"id":"id","formulario":"Bitácora","tecnico":"Técnico","unidad":"UN","codigo_unidad":"123",
+         "folio":"F1","version":1,"enviado_at":"2026-11-25T12:00:00+00:00","secciones":secciones}
+    html = html_reporte(d)
+    assert "Actividad" in html and "Información adicional" in html and ">No<" in html
+    assert "&lt;script&gt;" in html and "<script>" not in html
+
+async def test_bitacoras_enviadas_y_permisos(cliente, auth, datos):
+    f = await crear_formulario(cliente, auth, SA, prestador_id=str(datos["prestador"]))
+    await publicar(cliente, auth, f["id"], SA)
+    h = await auth(TEC)
+    ids = []
+    for _ in range(2):
+        r = await cliente.post(f"/api/formularios/{f['id']}/respuestas", headers=h,
+                                json={"respuestas":{"comentario":"Servicio revisado","ok":True}})
+        assert r.status_code == 201, r.text
+        ids.append(r.json()["id"])
+    rid, borrador = ids
+    r = await cliente.post(f"/api/formularios/respuestas/{rid}/enviar", headers=h)
+    assert r.status_code == 200, r.text
+    url = "/api/formularios/bitacoras"
+    assert (await cliente.get(url, headers=h)).status_code == 403
+    for rol in (SA, AP):
+        admin = await auth(rol)
+        r = await cliente.get(url, headers=admin, params={"buscar": f["nombre"]})
+        assert r.status_code == 200, r.text
+        assert rid in [x["id"] for x in r.json()["filas"]]
+        assert borrador not in [x["id"] for x in r.json()["filas"]]
+        r = await cliente.get(f"{url}/{rid}", headers=admin)
+        assert r.status_code == 200 and "Servicio revisado" in r.text
+        assert (await cliente.get(f"{url}/{borrador}", headers=admin)).status_code == 404
+    assert (await cliente.get(f"{url}/{rid}", headers=await auth(OTRO_AP))).status_code == 404
+    assert (await cliente.get(f"{url}/{rid}/pdf", headers=h)).status_code == 403
+    r = await cliente.get(f"{url}/{rid}/pdf", headers=await auth(SA))
+    assert r.status_code == 200 and r.content.startswith(b"%PDF-"), r.text[:300]
+
+
+def test_pdf_con_fotografia_incrustada():
+    import base64
+    import io
+    from PIL import Image
+    from services.formularios.bitacoras import pdf_reporte
+    archivo = io.BytesIO()
+    Image.new("RGB", (100, 80), "red").save(archivo, format="JPEG")
+    imagen = "data:image/jpeg;base64," + base64.b64encode(archivo.getvalue()).decode("ascii")
+    d = {"id":"foto","formulario":"Bitácora","tecnico":"Técnico","unidad":"UN","codigo_unidad":"123",
+         "folio":"F1","version":1,"enviado_at":"2026-11-25T12:00:00+00:00",
+         "secciones":[{"titulo":"Evidencia","campos":[{"etiqueta":"Fotografía","valor":"Adjunta","evidencias":[
+             {"nombre":"foto.jpg","tipo":"foto","etiqueta":"","imagen":imagen,"nota":""}]}]}]}
+    pdf = pdf_reporte(d)
+    assert pdf.startswith(b"%PDF-") and b"/Subtype /Image" in pdf

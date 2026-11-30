@@ -14,7 +14,7 @@ from models.base import Rol
 from services import zonas_gps_service as zonas
 
 ROLES_VISUALIZAN = {Rol.superadmin, Rol.admin_prestador, Rol.mesa_control,
-                    Rol.despachador, Rol.admin_empresa}
+                    Rol.despachador, Rol.admin_empresa, Rol.direccion_prestador}
 
 
 def _sesion(actor: Actor) -> UUID:
@@ -91,7 +91,7 @@ async def usuarios_activos(db: AsyncSession, actor: Actor) -> list[dict]:
               OR (:tenant_ok AND r.tenant_id=:tenant))
          ORDER BY r.ultima_at DESC LIMIT 300
     """), {"plataforma": actor.es_superadmin,
-           "prestador_ok": actor.rol in {Rol.admin_prestador, Rol.mesa_control, Rol.despachador},
+           "prestador_ok": actor.rol in {Rol.admin_prestador, Rol.mesa_control, Rol.despachador, Rol.direccion_prestador},
            "prestador": actor.prestador_id,
            "tenant_ok": actor.rol == Rol.admin_empresa,
            "tenant": actor.tenant_id})).mappings().all()
@@ -127,18 +127,18 @@ async def listar_usuarios_rastreables(db: AsyncSession, actor: Actor) -> list[di
     """), {
         "plataforma": actor.es_superadmin,
         "prestador_ok": actor.rol in {
-            Rol.admin_prestador, Rol.mesa_control, Rol.despachador
+            Rol.admin_prestador, Rol.mesa_control, Rol.despachador, Rol.direccion_prestador
         },
         "prestador": actor.prestador_id,
         "tenant_ok": actor.rol == Rol.admin_empresa,
         "tenant": actor.tenant_id,
     })).mappings().all()
-    disponibles = await zonas.listar(db, actor) if actor.rol in zonas.ROLES else []
+    disponibles = await zonas.listar(db, actor) if actor.rol in zonas.ROLES_LECTURA else []
     resultado = []
     for fila in filas:
         u = dict(fila)
         t, p = u.pop('zona_tenant_id'), u.pop('zona_prestador_id')
-        if u['gps_activo'] and actor.rol in zonas.ROLES:
+        if u['gps_activo'] and actor.rol in zonas.ROLES_LECTURA:
             propias = [z for z in disponibles if (t is not None and z['tenant_id'] == t) or (p is not None and z['prestador_id'] == p)]
             u['zona_nombre'], u['zona_estado'] = zonas.clasificar(u['lat'], u['lng'], float(u['precision_m']) if u['precision_m'] is not None else None, propias)
         resultado.append(u)

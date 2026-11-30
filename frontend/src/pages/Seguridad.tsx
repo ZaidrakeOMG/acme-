@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ConexionWhatsApp } from '../components/ConexionWhatsApp'
 import { PreferenciasNotificaciones } from '../components/PreferenciasNotificaciones'
 import { FotoPerfil } from '../components/FotoPerfil'
 import { SelectorApariencia } from '../components/SelectorApariencia'
@@ -33,6 +34,7 @@ export function Seguridad() {
       <FotoPerfil />
       <SelectorApariencia />
       <PreferenciasNotificaciones />
+      {usuario.rol === 'superadmin' && <ConexionWhatsApp />}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
 
       <Tarjeta titulo="Verificación en dos pasos (TOTP)">

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { aplicarEvento } from '../src/pages/operaciones/Operaciones'
@@ -392,5 +392,32 @@ describe('Operaciones en tiempo real (F2-03)', () => {
   it('el cliente no entra a la pantalla de operaciones', async () => {
     await entrar('admin_un', '/operaciones')
     expect(await screen.findByText('Sin acceso')).toBeInTheDocument()
+  })
+})
+
+
+describe('Zonas GPS y capas de mapa', () => {
+  const z = { id:'zona-1', nombre:'Centro de servicio', lat:25.54, lng:-103.42, radio_m:100, activa:true, tenant_id:null, prestador_id:'p1' }
+  it('dirección ve zonas y cambia la capa, sin controles de escritura', async () => {
+    await entrar('direccion_prestador','/operaciones',{'GET /api/operacion/zonas-gps':()=>({json:[z]})})
+    await screen.findByText(/Centro de servicio · 100 m/)
+    expect(screen.queryByRole('button',{name:/Nueva zona/})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Eliminar'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Editar'})).not.toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Tipo de mapa'),'relieve')
+    expect(screen.getByLabelText('Tipo de mapa')).toHaveValue('relieve')
+  })
+  it('admin elimina solo tras confirmar y recarga la lista', async () => {
+    let zonas=[z]
+    const llamadas=await entrar('admin_prestador','/operaciones',{
+      'GET /api/operacion/zonas-gps':()=>({json:zonas}),
+      'DELETE /api/operacion/zonas-gps/zona-1':()=>{zonas=[];return {json:{mensaje:'Zona eliminada'}}},
+    })
+    await screen.findByText(/Centro de servicio · 100 m/)
+    await userEvent.click(screen.getByRole('button',{name:'Eliminar'}))
+    expect(llamadas.some(l=>l.clave==='DELETE /api/operacion/zonas-gps/zona-1')).toBe(false)
+    await userEvent.click(screen.getByRole('button',{name:'Confirmar eliminación'}))
+    await waitFor(()=>expect(llamadas.some(l=>l.clave==='DELETE /api/operacion/zonas-gps/zona-1')).toBe(true))
+    await waitFor(()=>expect(screen.queryByText(/Centro de servicio · 100 m/)).not.toBeInTheDocument())
   })
 })

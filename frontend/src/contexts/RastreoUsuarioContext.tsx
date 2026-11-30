@@ -59,7 +59,7 @@ function guardarConsentimiento(id: string, activo: boolean) {
 }
 
 export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
-  const { usuario, cerrarSesion } = useAuth()
+  const { usuario, cerrarSesion, modoOffline } = useAuth()
   const gpsObligatorio = usuario?.rol === 'tecnico'
   const [solicitudVisible, setSolicitudVisible] = useState(false)
   const [solicitandoPermisos, setSolicitandoPermisos] = useState(false)
@@ -414,7 +414,7 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
       setSolicitudVisible(true)
     }
     return () => { vigente = false }
-  }, [usuario?.id, usuario?.rol])
+  }, [usuario?.id, usuario?.rol, modoOffline])
 
   useEffect(() => {
     let presente = true
@@ -505,8 +505,9 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const bloqueado = !!usuario && (gpsObligatorio ? !activo || !gpsConfirmado : !activo && solicitudVisible)
   const recordado = !!usuario?.id && tieneConsentimiento(usuario.id)
+  // Sin red no se puede confirmar la ubicación en el servidor. Solo se permite continuar con autorización previa.
+  const bloqueado = !!usuario && !(modoOffline && recordado) && (gpsObligatorio ? !activo || !gpsConfirmado : !activo && solicitudVisible)
   const recuperacion = recordado && gpsObligatorio
   const comprobando = recuperacion && (!solicitudVisible && !avisoPermisos && !error || solicitandoPermisos || ocupado || (activo && !gpsConfirmado))
   async function salirSinGps() {

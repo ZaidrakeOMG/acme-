@@ -1,0 +1,21 @@
+name: WhatsApp bridge pilot
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate and test protocol
+        working-directory: whatsapp-bridge
+        run: |
+          node --check server.mjs
+          node --test
+      - name: Build isolated service
+        run: docker build -t acma-whatsapp-piloto whatsapp-bridge

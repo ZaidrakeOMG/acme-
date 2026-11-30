@@ -64,6 +64,10 @@ const GUIAS: Record<string, Omit<GuiaModulo, 'id'>> = {
     pasos: ['Abre Formularios dinámicos y localiza el constructor.', 'Crea un formulario o abre uno que ya exista.', 'Agrega campos y configura cuáles son obligatorios.', 'Guarda un borrador y comprueba las validaciones.', 'Publica la versión cuando esté lista y revisa que aparezca en Mis formularios.'],
     consejo: 'Una versión publicada puede tener restricciones de edición; comprueba el efecto antes de publicar.',
   },
+  bitacoras: {
+    objetivo: 'Consultar formularios históricos enviados por técnicos y exportar entregables PDF.',
+    pasos: ['Abre Bitácoras.', 'Busca por formulario, técnico o unidad.', 'Selecciona el rango de fechas.', 'Abre Ver para consultar las respuestas.', 'Pulsa PDF para descargar el entregable con evidencias disponibles.'],
+  },
   mis_formularios: {
     objetivo: 'Llenar, guardar y enviar formularios a los que tengas acceso.',
     pasos: ['Abre Mis formularios.', 'Selecciona el formulario que te corresponda.', 'Completa los campos obligatorios y adjunta evidencias cuando las solicite.', 'Guarda el avance si necesitas continuarlo después.', 'Revisa las respuestas y envía cuando estés seguro.'],

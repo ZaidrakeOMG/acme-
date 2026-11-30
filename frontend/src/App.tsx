@@ -26,6 +26,7 @@ import { ROLES_APROBADOR, ROLES_CAPTURA } from './pages/folios/comunes'
 import { Constructor } from './pages/formularios/Constructor'
 import { Formularios } from './pages/formularios/Formularios'
 import { Llenar } from './pages/formularios/Llenar'
+import { Bitacoras } from './pages/formularios/Bitacoras'
 import { MisFormularios } from './pages/formularios/MisFormularios'
 import { Plantillas } from './pages/formularios/Plantillas'
 import { Autorizaciones } from './pages/preventivos/Autorizaciones'
@@ -75,6 +76,7 @@ const PAGINAS: Record<string, ReactNode> = {
   catalogos: <Catalogos />,
   formularios: <Formularios />,
   mis_formularios: <MisFormularios />,
+  bitacoras: <Bitacoras />,
   folios: <Folios />,
   app_campo: <Campo />,
   preventivos: <Calendario />,
@@ -119,7 +121,7 @@ function AbrirFolioAviso() {
 }
 
 export function App() {
-  const { usuario, cargando, esperandoConexion, reintentarSesion } = useAuth()
+  const { usuario, cargando, esperandoConexion, modoOffline, reintentarSesion } = useAuth()
   const { pathname } = useLocation()
   // Un enlace de recuperacion debe abrirse incluso si existe una sesion activa
   // (p. ej. al abrir el correo desde una computadora donde ya se inicio sesion).
@@ -172,8 +174,8 @@ export function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<RoleHub />} />
-        <Route path="seguridad" element={<Seguridad />} />
-        <Route path="mi-ubicacion" element={<MiUbicacion />} />
+        <Route path="seguridad" element={modoOffline ? <SinPermiso /> : <Seguridad />} />
+        <Route path="mi-ubicacion" element={modoOffline ? <SinPermiso /> : <MiUbicacion />} />
         <Route path="l/:codigo" element={<EnlaceCorto />} />
         <Route path="formularios/plantillas" element={acceso('formularios') ? (['superadmin', 'admin_prestador', 'mesa_control'].includes(usuario.rol) ? <Plantillas /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="formularios/constructor/:formularioId?" element={acceso('formularios') ? (['superadmin', 'admin_prestador', 'mesa_control'].includes(usuario.rol) ? <Constructor /> : <SinPermiso />) : <SinPermiso />} />
@@ -182,7 +184,7 @@ export function App() {
         <Route path="folios/nuevo" element={acceso('folios') ? (ROLES_CAPTURA.includes(usuario.rol) ? <CapturaFolio /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="folios/aprobaciones" element={acceso('folios') ? (ROLES_APROBADOR.includes(usuario.rol) ? <Aprobaciones /> : <SinPermiso />) : <SinPermiso />} />
         <Route path="folios/:folioId" element={acceso('folios') ? (<FolioDetalle />) : <SinPermiso />} />
-        <Route path="sincronizacion" element={acceso('app_campo') ? (<Sincronizacion />) : <SinPermiso />} />
+        <Route path="sincronizacion" element={(acceso('app_campo') || acceso('mis_formularios')) ? (<Sincronizacion />) : <SinPermiso />} />
         <Route path="minutas/:minutaId" element={acceso('minuta') ? (<ResponderMinuta />) : <SinPermiso />} />
         <Route path="activos/:equipoId" element={acceso('activos') ? (<FichaEquipo />) : <SinPermiso />} />
         <Route path="bi/reportes" element={acceso('bi') ? (<Reportes />) : <SinPermiso />} />

@@ -35,6 +35,8 @@ let alExpirarSesion: (() => void) | null = null
 // Al recibir un 401/403 definitivo no se intenta restaurar repetidamente una cookie rechazada.
 let refrescoRechazado = false
 let accesoVenceEn = 0
+let sesionVenceEn: number | undefined
+let soloLocal = false
 let revisionAcceso = 0
 
 // El JWT solo circula en memoria entre pestañas del MISMO origen. Nunca se escribe en localStorage.
@@ -84,6 +86,7 @@ export const sesion = {
     refrescoRechazado = false
     tokenAcceso = tokens.access_token
     accesoVenceEn = Date.now() + tokens.expira_en * 1000
+    sesionVenceEn = typeof tokens.sesion_expira_en === 'number' ? Date.now() + tokens.sesion_expira_en * 1000 : undefined
     revisionAcceso += 1
     try {
       localStorage.setItem(CLAVE_SESION, '1')
@@ -96,6 +99,7 @@ export const sesion = {
     refrescoRechazado = true
     tokenAcceso = null
     accesoVenceEn = 0
+    sesionVenceEn = undefined
     revisionAcceso += 1
     try {
       // '0' evita que la cookie httpOnly todavía existente reabra la sesión después
@@ -108,6 +112,8 @@ export const sesion = {
   },
   /** Sin secretos persistidos: solo la marca y la cookie CSRF legible. */
   tieneRefresh: () => !refrescoRechazado && !cierreExplicito() && (hayMarca() || csrfActual() !== null),
+  modoLocal: (activo: boolean) => { soloLocal = activo },
+  venceServidor: () => sesionVenceEn,
   accesoPorVencer: () => !tokenAcceso || Date.now() >= accesoVenceEn - 60_000,
   alExpirar(fn: () => void) {
     alExpirarSesion = fn
@@ -170,7 +176,9 @@ export function refrescar(): Promise<boolean> {
             }
             return false
           }
-          sesion.guardar((await r.json()) as Tokens)
+          const tokens = (await r.json()) as Tokens
+          if (!sesion.tieneRefresh()) return false
+          sesion.guardar(tokens)
           return true
         } catch {
           return false
@@ -204,6 +212,7 @@ interface Opciones {
 }
 
 export async function api<T>(ruta: string, opciones: Opciones = {}, reintento = true): Promise<T> {
+  if (soloLocal && !ruta.startsWith('/auth/')) throw new ErrorAPI(0, { codigo:'SIN_CONEXION', mensaje:'Sesión local; se requiere reconectar y validar el acceso.' })
   const { metodo = 'GET', cuerpo, params, formulario, sinAuth } = opciones
   const consulta = params
     ? '?' +
@@ -243,6 +252,7 @@ export async function api<T>(ruta: string, opciones: Opciones = {}, reintento = 
 /** Descarga un archivo. P10: admite POST con cuerpo (la generación de reportes devuelve el archivo en la respuesta). */
 export async function descargar(ruta: string, params?: Record<string, string | undefined>,
                                 opciones?: { metodo?: 'GET' | 'POST'; cuerpo?: unknown }): Promise<Blob> {
+  if (soloLocal) throw new ErrorAPI(0, { codigo:'SIN_CONEXION', mensaje:'Descarga requiere conexión.' })
   const consulta = params
     ? '?' + new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1])).toString()
     : ''

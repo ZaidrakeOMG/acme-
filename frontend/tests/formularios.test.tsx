@@ -187,3 +187,33 @@ describe('Motor de validación (espejo del servidor)', () => {
     expect(validar(e, { enciende: false, detalle: 'x', ini: '2026-10-23T09:00', fin: '2026-10-23T08:00' }).errores).toEqual([{ campo: 'fin', mensaje: 'La fecha de fin no puede ser anterior a la de inicio' }])
   })
 })
+
+
+describe('Confirmación de envío de Mis formularios', () => {
+  it('permite cancelar sin enviar y exige confirmar explícitamente', async () => {
+    const rid = '20000000-0000-0000-0000-000000000001'
+    const r = { id: rid, formulario_id: FORM_ID, version_id: 'v1', numero_version: 1,
+      estado: 'en_progreso', iniciado_at: new Date().toISOString(), enviado_at: null,
+      respuestas_json: {}, tenant_id: null, inmutable: false, errores: [] }
+    const f = { id: FORM_ID, nombre: 'Formulario de prueba', descripcion: '', esquema_json: { secciones: [] } }
+    const llamadas = await entrar('tecnico', {
+      [`GET /api/formularios/${FORM_ID}`]: () => ({ json: f }),
+      [`GET /api/formularios/respuestas/${rid}`]: () => ({ json: r }),
+      [`GET /api/formularios/respuestas/${rid}/evidencias`]: () => ({ json: [] }),
+      [`PUT /api/formularios/respuestas/${rid}`]: () => ({ json: r }),
+      [`POST /api/formularios/respuestas/${rid}/enviar`]: () => ({ json: { ...r, estado: 'enviado', enviado_at: new Date().toISOString(), inmutable: true } }),
+    }, `/formularios/llenar/${FORM_ID}?respuesta=${rid}`)
+    const boton = await screen.findByRole('button', { name: 'Enviar formulario' })
+    const enviados = () => llamadas.filter(x => x.clave === `POST /api/formularios/respuestas/${rid}/enviar`)
+    await userEvent.click(boton)
+    expect(screen.getByRole('dialog', { name: '¿Estás seguro del envío de este formulario?' })).toBeInTheDocument()
+    expect(enviados()).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar y revisar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(enviados()).toHaveLength(0)
+    await userEvent.click(boton)
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar envío' }))
+    await screen.findByText(/Formulario enviado el/)
+    expect(enviados()).toHaveLength(1)
+  })
+})

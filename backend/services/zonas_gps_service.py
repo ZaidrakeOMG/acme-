@@ -8,6 +8,7 @@ from models.organizaciones import Prestador, Tenant
 from services import auditoria
 
 ROLES = (Rol.superadmin, Rol.admin_prestador, Rol.admin_empresa)
+ROLES_LECTURA = (*ROLES, Rol.direccion_prestador)
 
 def distancia_m(lat, lng, lat2, lng2):
     a, b = radians(lat), radians(lat2)
@@ -36,8 +37,8 @@ def clasificar(lat, lng, precision, zonas):
     return nombre, estado
 
 async def listar(db, actor):
-    if actor.rol not in ROLES:
-        raise prohibido("Solo administradores consultan zonas GPS")
+    if actor.rol not in ROLES_LECTURA:
+        raise prohibido("Solo administración y dirección consultan zonas GPS")
     filas = (await db.execute(text("SELECT * FROM zonas_gps ORDER BY nombre, id"))).mappings().all()
     return [dict(z) for z in filas]
 
@@ -76,3 +77,15 @@ async def guardar(db, actor, datos, request, zona_id=None, tenant_id=None, prest
         tenant_id=tenant_id, prestador_id=prestador_id, recurso_tipo="zona_gps", recurso_id=salida["id"],
         antes=jsonable(antes), despues=jsonable(salida))
     return salida
+
+
+async def eliminar(db, actor, zona_id, request):
+    if actor.rol not in ROLES:
+        raise prohibido("Solo administradores eliminan zonas GPS")
+    fila = (await db.execute(text("DELETE FROM zonas_gps WHERE id=:id RETURNING *"), {"id": zona_id})).mappings().first()
+    if fila is None:
+        raise no_encontrado("Zona GPS")
+    antes = {k: str(v) if isinstance(v, UUID) else v for k,v in fila.items()}
+    await auditoria.registrar_actor(db, actor, "gps.zona_baja", request,
+        tenant_id=fila["tenant_id"], prestador_id=fila["prestador_id"],
+        recurso_tipo="zona_gps", recurso_id=fila["id"], antes=antes)

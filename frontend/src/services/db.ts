@@ -200,3 +200,15 @@ export function usarBaseLocal(nombre: string): BaseLocal {
   baseLocal = new BaseLocal(nombre)
   return baseLocal
 }
+
+/** Activado desde main, no cambia las bases efímeras de pruebas. La base anterior se conserva sin asumir su dueño. */
+let aislamientoActivo = false
+export function activarAislamientoLocal() {
+  aislamientoActivo = true
+  baseLocal = new BaseLocal('acma-sin-cuenta')
+}
+export function seleccionarCuentaLocal(p: { id:string; rol:string; tenant_id:string|null; prestador_id:string|null } | null) {
+  if (!aislamientoActivo) return
+  const nombre = p ? ['acma-cuenta-v1', p.id, p.rol, p.tenant_id ?? '-', p.prestador_id ?? '-'].join(':') : 'acma-sin-cuenta'
+  if (baseLocal.name !== nombre) baseLocal = new BaseLocal(nombre)
+}

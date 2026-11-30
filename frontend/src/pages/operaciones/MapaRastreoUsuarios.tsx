@@ -1,10 +1,11 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useRef } from 'react'
-import { CENTRO_POR_DEFECTO, ZOOM_POR_DEFECTO, proveedorActual } from '../../services/mapas'
+import { CENTRO_POR_DEFECTO, ZOOM_POR_DEFECTO, proveedorRastreo, type TipoMapaRastreo } from '../../services/mapas'
 import { textoZona, type UsuarioRastreable, type ZonaGps } from '../../services/rastreoUsuarios'
 
 type Props = {
+  tipoMapa?: TipoMapaRastreo
   usuarios: UsuarioRastreable[]
   seleccionadoId: string | null
   alSeleccionar: (id: string) => void
@@ -14,7 +15,7 @@ type Props = {
 }
 
 /** Solo ubicaciones voluntarias de USUARIOS. Aquí no hay folios, jornadas ni rutas. */
-export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSeleccionar, zonas = [], borrador, alPunto }: Props) {
+export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSeleccionar, zonas = [], borrador, alPunto, tipoMapa = 'calles' }: Props) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const mapa = useRef<L.Map | null>(null)
   const marcadores = useRef<Map<string, L.Marker>>(new Map())
@@ -22,7 +23,8 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
   const capaZonas = useRef<L.LayerGroup | null>(null)
   const puntoRef = useRef(alPunto)
   puntoRef.current = alPunto
-  const proveedor = useMemo(() => proveedorActual(), [])
+  const proveedor = useMemo(() => proveedorRastreo(tipoMapa), [tipoMapa])
+  const capaBase = useRef<L.TileLayer | null>(null)
 
   useEffect(() => {
     if (mapa.current || !contenedor.current) return
@@ -31,20 +33,27 @@ export default function MapaRastreoUsuarios({ usuarios, seleccionadoId, alSelecc
       zoom: ZOOM_POR_DEFECTO,
       preferCanvas: false,
     })
-    L.tileLayer(proveedor.url, {
-      attribution: proveedor.atribucion, maxZoom: proveedor.maxZoom,
-    }).addTo(m)
     mapa.current = m
     capaZonas.current = L.layerGroup().addTo(m)
     m.on('click', e => puntoRef.current?.(e.latlng.lat, e.latlng.lng))
     return () => {
       try { m.remove() } catch { /* desmontaje después de HMR */ }
+      capaBase.current = null
       mapa.current = null
       capaZonas.current = null
       marcadores.current.clear()
       primerAjuste.current = false
     }
-  }, [proveedor])
+  }, [])
+
+  useEffect(() => {
+    const m = mapa.current
+    if (!m) return
+    capaBase.current?.remove()
+    const capa = L.tileLayer(proveedor.url, { attribution: proveedor.atribucion, maxZoom: proveedor.maxZoom, maxNativeZoom: tipoMapa === 'relieve' ? 15 : proveedor.maxZoom }).addTo(m)
+    capaBase.current = capa
+    return () => { capa.remove(); if (capaBase.current === capa) capaBase.current = null }
+  }, [proveedor, tipoMapa])
 
   useEffect(() => {
     const m = mapa.current
