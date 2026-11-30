@@ -185,6 +185,7 @@ export interface OpcionCatalogo {
 }
 
 export interface Respuesta {
+  pendiente_sync?: boolean
   id: string
   formulario_id: string
   version_id: string

@@ -62,8 +62,27 @@ class MotorSincronizacion {
   sincronizando = false
   ultimoSync: string | null = null
   private forzarOffline: boolean | null = null
+  private controlSesion = false
+  private sesionValidada = false
+  private modoLocal = false
+
+  exigirSesionValidada() { this.controlSesion = true; this.sesionValidada = false }
+  async pausarSesion(local = false) {
+    this.sesionValidada = false; this.modoLocal = local
+    if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = null }
+    await this.enCurso?.catch(() => undefined)
+    await this.notificar()
+  }
+  async habilitarSesion() {
+    this.modoLocal = false; this.sesionValidada = true
+    // Recupera operaciones interrumpidas por cierre de app; id_cliente hace idempotente el reintento.
+    await baseLocal.mutaciones_pendientes.where('estado').equals('enviando').modify({ estado: 'pendiente' })
+    await this.notificar()
+    if (this.controlSesion) { void this.procesar() }
+  }
 
   enLinea(): boolean {
+    if (this.modoLocal) return false
     if (this.forzarOffline !== null) return !this.forzarOffline
     return typeof navigator === 'undefined' ? true : navigator.onLine
   }
@@ -158,6 +177,7 @@ class MotorSincronizacion {
   }
 
   private async alVolverEnLinea() {
+    if (this.controlSesion && !this.sesionValidada) return
     await this.procesar()
     try {
       await this.refrescarCatalogos()
@@ -169,7 +189,7 @@ class MotorSincronizacion {
   /** Envía en orden todo lo pendiente cuyo reintento ya venció. Una rechazada no detiene a las siguientes. */
   async procesar(): Promise<EstadoSync> {
     if (this.enCurso) return this.enCurso        // una corrida a la vez; quien llama espera a la que está en curso
-    if (!this.enLinea()) return this.resumen()
+    if (!this.enLinea() || (this.controlSesion && !this.sesionValidada)) return this.resumen()
     this.enCurso = this._procesar().finally(() => { this.enCurso = null })
     return this.enCurso
   }
@@ -180,8 +200,12 @@ class MotorSincronizacion {
     try {
       const ahora = Date.now()
       const todas = await baseLocal.mutaciones_pendientes.orderBy('orden').toArray()
-      const listas = todas.filter((m) => m.estado === 'pendiente' && (!m.proximo_intento || new Date(m.proximo_intento).getTime() <= ahora))
-      if (listas.length) {
+      let listas = todas.filter((m) => m.estado === 'pendiente' && (!m.proximo_intento || new Date(m.proximo_intento).getTime() <= ahora))
+      const adjuntos = await baseLocal.evidencias_pendientes.toArray()
+      // No sellar una respuesta antes de cargar sus evidencias; tampoco adelantar los pasos posteriores.
+      const bloqueo = listas.findIndex(m => m.tipo === 'enviar_respuesta' && adjuntos.some(e => e.respuesta_id === m.payload.respuesta_id))
+      if (bloqueo >= 0) listas = listas.slice(0, bloqueo)
+      if (listas.length && (!this.controlSesion || this.sesionValidada)) {
         await baseLocal.mutaciones_pendientes.bulkPut(listas.map((m) => ({ ...m, estado: 'enviando' as const })))
         try {
           const resultados = await api<{ id_cliente: string; resultado: 'aplicada' | 'duplicada' | 'rechazada'; entidad_id: string | null; codigo: string | null; mensaje: string }[]>(
@@ -196,6 +220,7 @@ class MotorSincronizacion {
             } else {
               await baseLocal.mutaciones_pendientes.update(m.id_cliente, { estado: r.resultado, resultado: r as unknown as Record<string, unknown> })
               if (r.entidad_id) await this.registrarMapa(m.id_cliente, r.entidad_id)
+              if (m.tipo === 'enviar_respuesta') await baseLocal.respuestas_borrador.delete(String(m.payload.respuesta_id))
             }
           }
           // Las aplicadas se retiran de la cola; conservamos las rechazadas para que el usuario las vea.
@@ -205,7 +230,8 @@ class MotorSincronizacion {
           await this.fallo(listas, e)
         }
       }
-      await this.subirEvidencias()
+      if (!this.controlSesion || this.sesionValidada) await this.subirEvidencias()
+      if (bloqueo >= 0 && (!this.controlSesion || this.sesionValidada) && !(await baseLocal.evidencias_pendientes.toArray()).some(e => adjuntos.some(a => a.id_cliente === e.id_cliente))) this.programar(0)
     } finally {
       this.sincronizando = false
       await this.notificar()
@@ -232,6 +258,10 @@ class MotorSincronizacion {
   private async subirEvidencias() {
     const pendientes = (await baseLocal.evidencias_pendientes.toArray()).filter((e) => e.estado === 'pendiente')
     for (const e of pendientes) {
+      if (this.controlSesion && !this.sesionValidada) break
+      // Si la creación aún espera servidor, no marcar erróneamente su evidencia como inexistente.
+      const borrador = await baseLocal.respuestas_borrador.get(e.respuesta_id)
+      if (borrador?.creada_offline && !(await this.resolverId(e.respuesta_id))) continue
       try {
         const respuestaId = (await this.resolverId(e.respuesta_id)) ?? e.respuesta_id
         const inicio = await api<{ estado: 'pendiente' | 'existente' | 'duplicada'; evidencia_id: string | null; subir_a: string | null }>(
@@ -280,16 +310,18 @@ class MotorSincronizacion {
 
   // ---------------------------------------------------------- catálogos
   async refrescarCatalogos(): Promise<number> {
-    const desde = (await baseLocal.metadatos.get('sync.desde'))?.valor as string | undefined
+    const db = baseLocal
+    const desde = (await db.metadatos.get('sync.desde'))?.valor as string | undefined
     const paquete = await api<Record<string, unknown>>('/sync/catalogos', { params: { desde, dispositivo_id: dispositivoId(), version_app: '0.5', plataforma: 'web' } })
+    if (db !== baseLocal || (this.controlSesion && !this.sesionValidada)) return 0
     let total = 0
     const entidades = ['unidades', 'equipos', 'familias_equipo', 'tipos_equipo', 'tipos_falla', 'niveles_severidad'] as const
     for (const entidad of entidades) {
       const filas = (paquete[entidad] as Record<string, unknown>[] | undefined) ?? []
       for (const fila of filas) {
         const id = String(fila.id)
-        if (fila.activo === false) await baseLocal.catalogos_cache.delete(`${entidad}:${id}`)
-        else await baseLocal.catalogos_cache.put({ clave: `${entidad}:${id}`, entidad, id, updated_at: String(fila.updated_at ?? ''), activo: true, datos: fila })
+        if (fila.activo === false) await db.catalogos_cache.delete(`${entidad}:${id}`)
+        else await db.catalogos_cache.put({ clave: `${entidad}:${id}`, entidad, id, updated_at: String(fila.updated_at ?? ''), activo: true, datos: fila })
         total += 1
       }
     }
@@ -297,26 +329,26 @@ class MotorSincronizacion {
     // aparte del bucle de arriba. Con esto la pantalla «Registrar lectura» también funciona sin señal.
     for (const m of (paquete.medidores as Record<string, unknown>[] | undefined) ?? []) {
       const id = String(m.equipo_medidor_id)
-      await baseLocal.catalogos_cache.put({ clave: `medidores:${id}`, entidad: 'medidores', id, updated_at: String(m.fecha_ultima_lectura ?? ''), activo: true, datos: m })
+      await db.catalogos_cache.put({ clave: `medidores:${id}`, entidad: 'medidores', id, updated_at: String(m.fecha_ultima_lectura ?? ''), activo: true, datos: m })
       total += 1
     }
     for (const f of (paquete.formularios as Record<string, unknown>[] | undefined) ?? []) {
-      await baseLocal.formularios_cache.put({ id: String(f.id), tipo: String(f.tipo), updated_at: String(f.updated_at ?? ''), datos: f })
+      await db.formularios_cache.put({ id: String(f.id), tipo: String(f.tipo), updated_at: String(f.updated_at ?? ''), datos: f })
       total += 1
     }
     if (paquete.formularios_ids) {
       const vigentes = new Set(paquete.formularios_ids as string[])
-      for (const f of await baseLocal.formularios_cache.toArray()) if (!vigentes.has(f.id)) await baseLocal.formularios_cache.delete(f.id)
+      for (const f of await db.formularios_cache.toArray()) if (!vigentes.has(f.id)) await db.formularios_cache.delete(f.id)
     }
     for (const f of (paquete.folios as Record<string, unknown>[] | undefined) ?? []) {
-      await baseLocal.folios_cache.put({ id: String(f.id), numero_folio: String(f.numero_folio), estado: String(f.estado), un_id: String(f.un_id), tecnico_id: (f.tecnico_id as string | null) ?? null, updated_at: String(f.updated_at ?? ''), datos: f })
+      await db.folios_cache.put({ id: String(f.id), numero_folio: String(f.numero_folio), estado: String(f.estado), un_id: String(f.un_id), tecnico_id: (f.tecnico_id as string | null) ?? null, updated_at: String(f.updated_at ?? ''), datos: f })
       total += 1
     }
     if (paquete.folios_ids) {
       const vigentes = new Set(paquete.folios_ids as string[])
-      for (const f of await baseLocal.folios_cache.toArray()) if (!vigentes.has(f.id)) await baseLocal.folios_cache.delete(f.id)
+      for (const f of await db.folios_cache.toArray()) if (!vigentes.has(f.id)) await db.folios_cache.delete(f.id)
     }
-    if (paquete.formulario_por_folio) await baseLocal.metadatos.put({ clave: 'sync.formulario_por_folio', valor: paquete.formulario_por_folio, actualizado: new Date().toISOString() })
+    if (paquete.formulario_por_folio) await db.metadatos.put({ clave: 'sync.formulario_por_folio', valor: paquete.formulario_por_folio, actualizado: new Date().toISOString() })
     // F2-01: la biblioteca viaja como metadatos; el servicio sin conexión decide qué archivos guardar o retirar.
     // Import dinámico a propósito: `bibliotecaOffline` usa `dispositivoId` de este módulo y así no hay ciclo.
     if (paquete.biblioteca) {
@@ -329,7 +361,7 @@ class MotorSincronizacion {
         /* la biblioteca sin conexión es un extra: no debe tumbar el refresco de catálogos */
       }
     }
-    await baseLocal.metadatos.put({ clave: 'sync.desde', valor: paquete.servidor_at, actualizado: new Date().toISOString() })
+    await db.metadatos.put({ clave: 'sync.desde', valor: paquete.servidor_at, actualizado: new Date().toISOString() })
     return total
   }
 

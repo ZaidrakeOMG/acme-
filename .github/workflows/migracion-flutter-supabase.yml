@@ -105,6 +105,14 @@ jobs:
               frontend/src/pages/catalogos/pestanas/Equipos.tsx|\
               frontend/src/pages/catalogos/pestanas/Importar.tsx|\
               frontend/src/pages/formularios/Formularios.tsx|\
+              frontend/src/pages/formularios/MisFormularios.tsx|\
+              frontend/src/pages/formularios/Llenar.tsx|\
+              frontend/src/services/formularios/respuestas.ts|\
+              frontend/src/services/offline/sesionLocal.ts|\
+              frontend/src/services/offline/transporteRespuestas.ts|\
+              frontend/src/services/db.ts|\
+              frontend/src/services/syncEngine.ts|\
+              frontend/src/types/formularios.ts|\
               frontend/src/pages/formularios/Plantillas.tsx|\
               frontend/src/services/pushAndroid.ts|\
               frontend/src/services/temaApariencia.ts|\

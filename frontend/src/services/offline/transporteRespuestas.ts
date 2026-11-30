@@ -12,7 +12,7 @@ function respuestaLocal(id: string, formularioId: string, origen: string, contex
   return {
     id, formulario_id: formularioId, version_id: '', numero_version: 0, tenant_id: contexto.tenant_id ?? null, un_id: contexto.un_id ?? null, equipo_id: contexto.equipo_id ?? null,
     origen, referencia_id: referenciaId, respuestas_json: respuestas, estado, iniciado_at: iniciadoAt, enviado_at: estado === 'enviado' ? new Date().toISOString() : null,
-    inmutable: estado === 'enviado', nombre_formulario: null, errores: [],
+    inmutable: estado === 'enviado', nombre_formulario: null, errores: [], pendiente_sync: true,
   }
 }
 
@@ -29,7 +29,10 @@ async function intentar<T>(fn: () => Promise<T>): Promise<T | null> {
 export const transporteHibrido: Transporte = {
   async crear(formularioId, origen, contexto, referenciaId) {
     const remota = await intentar(() => api<Respuesta>(`/formularios/${formularioId}/respuestas`, { metodo: 'POST', cuerpo: { origen, contexto, referencia_id: referenciaId ?? null, dispositivo: { modo: 'hibrido' } } }))
-    if (remota) return remota
+    if (remota) {
+      await baseLocal.respuestas_borrador.put({id:remota.id, formulario_id:remota.formulario_id,origen:remota.origen,referencia_id:remota.referencia_id,contexto:{tenant_id:remota.tenant_id,un_id:remota.un_id,equipo_id:remota.equipo_id},respuestas:remota.respuestas_json,estado:remota.estado,iniciado_at:remota.iniciado_at,actualizado:new Date().toISOString(),creada_offline:false})
+      return remota
+    }
     const id = nuevoIdCliente()
     const ahora = new Date().toISOString()
     await baseLocal.respuestas_borrador.put({ id, formulario_id: formularioId, origen, referencia_id: referenciaId ?? null, contexto: contexto as Record<string, unknown>, respuestas: {}, estado: 'en_progreso', iniciado_at: ahora, actualizado: ahora, creada_offline: true })
@@ -39,7 +42,7 @@ export const transporteHibrido: Transporte = {
 
   async guardar(respuestaId, respuestas, dispositivo) {
     const borrador = await baseLocal.respuestas_borrador.get(respuestaId)
-    if (!borrador || !borrador.creada_offline) {
+    if ((!borrador || !borrador.creada_offline) && !(await baseLocal.mutaciones_pendientes.toArray()).some(m=>m.payload.respuesta_id===respuestaId)) {
       const remota = await intentar(() => api<Respuesta>(`/formularios/respuestas/${respuestaId}`, { metodo: 'PUT', cuerpo: { respuestas, dispositivo: dispositivo ?? { modo: 'hibrido' } } }))
       if (remota) {
         await baseLocal.respuestas_borrador.put({ id: respuestaId, formulario_id: remota.formulario_id, origen: remota.origen, referencia_id: remota.referencia_id, contexto: { tenant_id: remota.tenant_id, un_id: remota.un_id, equipo_id: remota.equipo_id }, respuestas: remota.respuestas_json, estado: remota.estado, iniciado_at: remota.iniciado_at, actualizado: new Date().toISOString(), creada_offline: false })
@@ -51,14 +54,13 @@ export const transporteHibrido: Transporte = {
     await baseLocal.respuestas_borrador.put({ ...b, respuestas, actualizado: new Date().toISOString() })
     const pendientes = await baseLocal.mutaciones_pendientes.where('tipo').equals('guardar_respuesta').toArray()
     const previa = pendientes.find((m) => m.estado === 'pendiente' && m.payload.respuesta_id === respuestaId)
-    if (previa) await syncEngine.actualizarPendiente(previa.id_cliente, { ...previa.payload, respuestas })
-    else await syncEngine.encolar('guardar_respuesta', { respuesta_id: respuestaId, respuestas }, 'Formulario guardado sin conexión')
+    if (!previa || !await syncEngine.actualizarPendiente(previa.id_cliente, { ...previa.payload, respuestas })) await syncEngine.encolar('guardar_respuesta', { respuesta_id: respuestaId, respuestas }, 'Formulario guardado sin conexión')
     return respuestaLocal(respuestaId, b.formulario_id, b.origen, b.contexto as ContextoRespuesta, b.referencia_id, respuestas, 'en_progreso', b.iniciado_at)
   },
 
   async enviar(respuestaId) {
     const borrador = await baseLocal.respuestas_borrador.get(respuestaId)
-    if (!borrador?.creada_offline) {
+    if (!borrador?.creada_offline && !(await baseLocal.mutaciones_pendientes.toArray()).some(m=>m.payload.respuesta_id===respuestaId) && !(await baseLocal.evidencias_pendientes.where('respuesta_id').equals(respuestaId).count())) {
       const remota = await intentar(() => api<Respuesta>(`/formularios/respuestas/${respuestaId}/enviar`, { metodo: 'POST' }))
       if (remota) {
         await baseLocal.respuestas_borrador.delete(respuestaId)
@@ -67,7 +69,7 @@ export const transporteHibrido: Transporte = {
     }
     const b = borrador ?? { id: respuestaId, formulario_id: '', origen: 'independiente', referencia_id: null, contexto: {}, respuestas: {}, estado: 'en_progreso' as const, iniciado_at: new Date().toISOString(), actualizado: '', creada_offline: false }
     await baseLocal.respuestas_borrador.put({ ...b, estado: 'enviado', actualizado: new Date().toISOString() })
-    await syncEngine.encolar('enviar_respuesta', { respuesta_id: respuestaId, respuestas: b.respuestas }, 'Formulario enviado sin conexión (se aplicará con la hora real)')
+    if (!(await baseLocal.mutaciones_pendientes.toArray()).some(m=>m.tipo==='enviar_respuesta' && m.payload.respuesta_id===respuestaId)) await syncEngine.encolar('enviar_respuesta', { respuesta_id: respuestaId, respuestas: b.respuestas }, 'Formulario enviado sin conexión (se aplicará con la hora real)')
     return respuestaLocal(respuestaId, b.formulario_id, b.origen, b.contexto as ContextoRespuesta, b.referencia_id, b.respuestas, 'enviado', b.iniciado_at)
   },
 

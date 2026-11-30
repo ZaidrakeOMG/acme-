@@ -235,3 +235,48 @@ async def test_catalogo_personalizado_y_opciones(cliente, auth, datos):
     ajenos = (await cliente.get("/api/formularios/opciones", headers=await auth(OTRO_AE),
                                 params={"catalogo": "equipos_tenant"})).json()["opciones"]
     assert not any(o["etiqueta"].startswith("EQ-") for o in ajenos), ajenos
+
+
+async def test_mis_formularios_solo_siete_dias_sin_borrar_historial(cliente, auth, datos, monkeypatch):
+    from datetime import datetime, timedelta
+    from services.formularios import servicio
+
+    # La política vigente reserva el diseño al superadmin.
+    f = await crear_formulario(cliente, auth, SA, prestador_id=str(datos["prestador"]))
+    await publicar(cliente, auth, f["id"], SA)
+    h = await auth(TEC)
+    r = await cliente.post(f"/api/formularios/{f['id']}/respuestas", headers=h,
+                           json={"respuestas": {"comentario": "revisado", "ok": True}})
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    enviado = await cliente.post(f"/api/formularios/respuestas/{rid}/enviar", headers=h)
+    assert enviado.status_code == 200, enviado.text
+    instante = datetime.fromisoformat(enviado.json()["enviado_at"])
+    borrador = await cliente.post(f"/api/formularios/{f['id']}/respuestas", headers=h, json={})
+    assert borrador.status_code == 201
+    bid = borrador.json()["id"]
+
+    async def listado():
+        r = await cliente.get("/api/formularios/respuestas", headers=h, params={"mias": True, "estado": "enviado", "formulario_id": f["id"]})
+        assert r.status_code == 200, r.text
+        return [x["id"] for x in r.json()]
+
+    async def tarjeta():
+        r = await cliente.get("/api/formularios/mis-formularios", headers=h)
+        assert r.status_code == 200, r.text
+        return next(x for x in r.json() if x["formulario"]["id"] == f["id"])
+
+    monkeypatch.setattr(servicio, "limite_mis_formularios", lambda: instante - timedelta(microseconds=1))
+    assert rid in await listado()
+    assert (await tarjeta())["enviados"] == 1
+    assert (await cliente.get(f"/api/formularios/respuestas/{rid}", headers=h)).status_code == 200
+
+    # Justo a las 168 horas: ocultar, sin eliminar ni afectar borradores.
+    monkeypatch.setattr(servicio, "limite_mis_formularios", lambda: instante)
+    assert rid not in await listado()
+    t = await tarjeta()
+    assert t["enviados"] == 0 and bid in [x["id"] for x in t["en_progreso"]]
+    assert (await cliente.get(f"/api/formularios/respuestas/{rid}", headers=h)).status_code == 404
+    assert (await cliente.get(f"/api/formularios/respuestas/{rid}/evidencias", headers=h)).status_code == 404
+    assert (await cliente.get(f"/api/formularios/respuestas/{bid}", headers=h)).status_code == 200
+    assert (await cliente.get(f"/api/formularios/respuestas/{rid}", headers=await auth(SA))).status_code == 200
