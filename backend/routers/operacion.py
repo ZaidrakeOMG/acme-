@@ -142,7 +142,7 @@ async def usuarios_rastreo(db: DB, actor: Actor = Depends(requiere_rol(*rastreo.
 
 
 @router.get("/zonas-gps", response_model=list[ZonaGpsSalida])
-async def listar_zonas_gps(db: DB, actor: Actor = Depends(requiere_rol(*zonas.ROLES))):
+async def listar_zonas_gps(db: DB, actor: Actor = Depends(requiere_rol(*zonas.ROLES_LECTURA))):
     return await zonas.listar(db, actor)
 
 
@@ -161,6 +161,14 @@ async def editar_zona_gps(zona_id: UUID, datos: ZonaGpsEntrada, request: Request
     r = await zonas.guardar(db, actor, datos, request, zona_id=zona_id)
     await db.commit()
     return r
+
+
+@router.delete("/zonas-gps/{zona_id}", response_model=Mensaje)
+async def eliminar_zona_gps(zona_id: UUID, request: Request, db: DB,
+                             actor: Actor = Depends(requiere_rol(*zonas.ROLES))):
+    await zonas.eliminar(db, actor, zona_id, request)
+    await db.commit()
+    return {"mensaje": "Zona eliminada"}
 
 
 # ------------------------------------------------------------------ tablero
