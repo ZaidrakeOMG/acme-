@@ -105,7 +105,7 @@ describe('Caja chica', () => {
       'GET /api/inventario/articulos': () => ({ json: [] }),
       'GET /api/caja-chica/gastos': () => ({ json: capturado ? [gasto()] : [] }),
       'POST /api/caja-chica/gastos': () => { capturado = true; return { estado: 201, json: gasto() } },
-    })
+    }, { id: 't1' })
     const panel = await screen.findByTestId('caja-chica-campo', {}, { timeout: 5000 })
     expect(within(panel).getByText('Saldo $3,200.00')).toBeInTheDocument()
     const user = userEvent.setup()
