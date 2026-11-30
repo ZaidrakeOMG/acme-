@@ -238,11 +238,12 @@ async def test_catalogo_personalizado_y_opciones(cliente, auth, datos):
 
 
 async def test_mis_formularios_solo_siete_dias_sin_borrar_historial(cliente, auth, datos, monkeypatch):
-    from datetime import UTC, datetime, timedelta
+    from datetime import datetime, timedelta
     from services.formularios import servicio
 
-    f = await crear_formulario(cliente, auth)
-    await publicar(cliente, auth, f["id"])
+    # La política vigente reserva el diseño al superadmin.
+    f = await crear_formulario(cliente, auth, SA, prestador_id=str(datos["prestador"]))
+    await publicar(cliente, auth, f["id"], SA)
     h = await auth(TEC)
     r = await cliente.post(f"/api/formularios/{f['id']}/respuestas", headers=h,
                            json={"respuestas": {"comentario": "revisado", "ok": True}})
