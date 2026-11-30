@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: No eliminar funcionalidades (solo notas y lanzadores redundantes)
+      - name: No eliminar funcionalidades fuera de retiros expresamente aprobados
         run: |
           borrados="$(git diff --name-only --diff-filter=D origin/main...HEAD)"
           while IFS= read -r archivo; do
@@ -29,6 +29,16 @@ jobs:
               crear_app_android_acma.bat|iniciar_acma.bat|\
               detener_acma.bat|iniciar_acma_sin_docker.bat)
                 echo "Limpieza de documento o lanzador redundante: $archivo"
+                ;;
+              .github/workflows/ci-whatsapp-piloto.yml|\
+              backend/services/mensajeria/baileys.py|\
+              backend/alembic/versions/0025_whatsapp_baileys.py|\
+              docs/operacion/whatsapp-baileys-piloto.md|\
+              frontend/src/components/ConexionWhatsApp.tsx|\
+              sql/ACMA_AJUSTES_NOVIEMBRE_0025_0026.sql|\
+              whatsapp-bridge/Dockerfile|whatsapp-bridge/package.json|\
+              whatsapp-bridge/protocol.mjs|whatsapp-bridge/protocol.test.mjs|whatsapp-bridge/server.mjs)
+                echo "Retiro autorizado del piloto aplazado: $archivo"
                 ;;
               *)
                 echo "ERROR: eliminación no autorizada: $archivo"
@@ -54,6 +64,7 @@ jobs:
               frontend/src/index.css|\
               frontend/src/components/ConexionWhatsApp.tsx|\
               backend/alembic/versions/0025_whatsapp_baileys.py|\
+              backend/alembic/versions/0025_reservada.py|\
               backend/alembic/versions/0026_zonas_gps_permisos.py|\
               frontend/src/pages/formularios/Bitacoras.tsx|\
               frontend/src/pages/folios/comunes.tsx|\
