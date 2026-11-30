@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { aplicarEvento } from '../src/pages/operaciones/Operaciones'
@@ -417,7 +417,7 @@ describe('Zonas GPS y capas de mapa', () => {
     await userEvent.click(screen.getByRole('button',{name:'Eliminar'}))
     expect(llamadas.some(l=>l.clave==='DELETE /api/operacion/zonas-gps/zona-1')).toBe(false)
     await userEvent.click(screen.getByRole('button',{name:'Confirmar eliminación'}))
-    await screen.findByRole('button',{name:/Nueva zona/})
-    expect(llamadas.some(l=>l.clave==='DELETE /api/operacion/zonas-gps/zona-1')).toBe(true)
+    await waitFor(()=>expect(llamadas.some(l=>l.clave==='DELETE /api/operacion/zonas-gps/zona-1')).toBe(true))
+    await waitFor(()=>expect(screen.queryByText(/Centro de servicio · 100 m/)).not.toBeInTheDocument())
   })
 })

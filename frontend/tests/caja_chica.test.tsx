@@ -98,14 +98,14 @@ describe('Caja chica', () => {
   it('el técnico captura el gasto de la refaccionaria desde la atención del folio', async () => {
     let capturado = false
     const llamadas = await entrar('tecnico', `/campo/folio/${FOLIO}`, {
-      [`GET /api/folios/${FOLIO}`]: () => ({ json: detalle(folio()) }),
+      [`GET /api/folios/${FOLIO}`]: () => ({ json: detalle(folio({ tecnico_id: perfil('tecnico').id })) }),
       'GET /api/folios/transiciones': () => ({ json: [] }),
       'GET /api/formularios/resolver': () => ({ estado: 404, json: { codigo: 'NO_ENCONTRADO', mensaje: 'Sin formulario', detalles: [] } }),
       [`GET /api/folios/${FOLIO}/chats`]: () => ({ json: [] }),
       'GET /api/inventario/articulos': () => ({ json: [] }),
       'GET /api/caja-chica/gastos': () => ({ json: capturado ? [gasto()] : [] }),
       'POST /api/caja-chica/gastos': () => { capturado = true; return { estado: 201, json: gasto() } },
-    }, { id: 't1' })
+    })
     const panel = await screen.findByTestId('caja-chica-campo', {}, { timeout: 5000 })
     expect(within(panel).getByText('Saldo $3,200.00')).toBeInTheDocument()
     const user = userEvent.setup()
