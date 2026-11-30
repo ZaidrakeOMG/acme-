@@ -98,6 +98,8 @@ jobs:
               frontend/src/pages/Seguridad.tsx|\
               frontend/src/pages/Notificaciones.tsx|\
               frontend/src/components/PreferenciasNotificaciones.tsx|\
+              frontend/src/components/ConexionWhatsApp.tsx|\
+              backend/alembic/versions/0025_whatsapp_baileys.py|\
               frontend/src/services/mensajeria.ts|\
               frontend/src/pages/admin/Alertas.tsx|\
               frontend/src/pages/admin/Organizaciones.tsx|\
