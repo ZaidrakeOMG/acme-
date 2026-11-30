@@ -10,7 +10,7 @@ RAIZ_REPO = Path(__file__).resolve().parents[2]
 # Campos que llevan secretos: en produccion ninguno puede quedarse con el valor de ejemplo del .env. P11a.
 SECRETOS = ("jwt_secreto", "clave_cifrado", "minio_root_password", "smtp_password", "vapid_clave_privada",
             "database_url", "database_migrations_url", "redis_url", "celery_broker_url", "celery_result_backend",
-            "whatsapp_token", "whatsapp_app_secret", "whatsapp_verify_token", "twilio_auth_token", "resend_api_key",
+            "whatsapp_baileys_token", "whatsapp_token", "whatsapp_app_secret", "whatsapp_verify_token", "twilio_auth_token", "resend_api_key",
             "mailjet_api_key", "mailjet_secret_key")
 MARCAS_DE_EJEMPLO = ("cambiar", "ejemplo", "changeme", "password", "secreto_dev", "acma_dev")
 # La CLAVE_CIFRADO del .env.example es base64 valido, asi que no la delata ninguna marca de texto.
@@ -123,7 +123,9 @@ class Configuracion(BaseSettings):
     # vista previa), `prueba` (cuentas gratuitas de Meta y Twilio, solo a números verificados en su panel) y
     # `real` (cuenta de pago). Las credenciales las carga la usuaria en `.env`; ver docs/operacion/mensajeria.md.
     whatsapp_modo: str = "stub"  # stub | prueba | real
-    whatsapp_proveedor: str = "meta_cloud"  # meta_cloud | twilio (en modo prueba/real)
+    whatsapp_proveedor: str = "meta_cloud"  # meta_cloud | twilio | baileys (experimental)
+    whatsapp_baileys_url: str = ""  # puente privado, opcional
+    whatsapp_baileys_token: str = ""
     whatsapp_token: str = ""
     whatsapp_numero_id: str = ""  # «Phone number ID» del panel de Meta
     whatsapp_verify_token: str = ""  # el que se escribe en el webhook de Meta

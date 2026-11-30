@@ -14,6 +14,7 @@ import time
 
 from core.config import config
 from services.mensajeria.base import ProveedorMensajeria
+from services.mensajeria.baileys import ProveedorBaileys, configurado as baileys_configurado
 from services.mensajeria.meta_cloud import ProveedorMetaCloud
 from services.mensajeria.stub import ProveedorStub
 from services.mensajeria.twilio import ProveedorTwilio
@@ -37,6 +38,8 @@ def nombre_proveedor(canal: str) -> str:
     if modo == "stub":
         return "stub"
     preferido = (config.whatsapp_proveedor if canal == "whatsapp" else config.sms_proveedor).strip().lower()
+    if canal == "whatsapp" and preferido == "baileys" and baileys_configurado():
+        return "baileys"
     if canal == "whatsapp" and preferido == "meta_cloud" and config.whatsapp_token and config.whatsapp_numero_id:
         return "meta_cloud"
     if preferido == "twilio" and config.twilio_account_sid and config.twilio_auth_token:
@@ -49,6 +52,8 @@ def nombre_proveedor(canal: str) -> str:
 
 def obtener(canal: str) -> ProveedorMensajeria:
     nombre = nombre_proveedor(canal)
+    if nombre == "baileys":
+        return ProveedorBaileys()
     if nombre == "meta_cloud":
         return ProveedorMetaCloud()
     if nombre == "twilio":
@@ -58,11 +63,13 @@ def obtener(canal: str) -> ProveedorMensajeria:
 
 def por_nombre(nombre: str) -> ProveedorMensajeria:
     """El proveedor que registró un envío (para validar su webhook o consultar su estado)."""
-    return {"meta_cloud": ProveedorMetaCloud, "twilio": ProveedorTwilio}.get(nombre, ProveedorStub)()
+    return {"meta_cloud": ProveedorMetaCloud, "twilio": ProveedorTwilio, "baileys": ProveedorBaileys}.get(nombre, ProveedorStub)()
 
 
 def remitente_de(canal: str) -> str:
     if canal == "whatsapp":
+        if nombre_proveedor(canal) == "baileys":
+            return "baileys"
         return (config.twilio_remitente_whatsapp if nombre_proveedor(canal) == "twilio"
                 else config.whatsapp_numero_id) or "stub"
     return config.twilio_remitente_sms or "stub"

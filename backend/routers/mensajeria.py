@@ -1,6 +1,7 @@
 """Mensajería por WhatsApp y SMS: configuración, plantillas, bitácora, consumo y webhooks (§6.1). F2-02."""
 import json
 import logging
+import httpx
 from datetime import date
 from uuid import UUID
 
@@ -22,7 +23,7 @@ from schemas.mensajeria import (
 )
 from services import mensajeria_service as svc
 from services.mensajeria import plantillas as catalogo
-from services.mensajeria import proveedores, telefonos
+from services.mensajeria import proveedores, telefonos, baileys
 
 log = logging.getLogger("acma.mensajeria")
 
@@ -114,6 +115,33 @@ async def consumo(db: DB, actor: Actor = Depends(CONSULTAN), prestador_id: UUID 
         raise no_encontrado("Prestador")
     return await svc.consumo(db, prestador, tenant)
 
+
+# ------------------------------------------------------------------ puente experimental de plataforma
+async def _puente(accion: str) -> dict:
+    if not baileys.configurado():
+        return {"estado": "sin_configurar", "qr": None}
+    try:
+        r = await baileys.llamar("/connect" if accion == "connect" else "/status",
+                                  "POST" if accion == "connect" else "GET")
+        data = r.json()
+        estado = data.get("estado", "no_disponible")
+        if estado not in {"conectado", "conectando", "desconectado", "esperando_qr", "sesion_revocada", "error_sesion"}:
+            estado = "no_disponible"
+        qr = data.get("qr")
+        qr = qr if estado == "esperando_qr" and isinstance(qr, str) and qr.startswith("data:image/png;base64,") and len(qr) < 100000 else None
+        return {"estado": estado, "qr": qr}
+    except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+        return {"estado": "no_disponible", "qr": None}
+
+@router.get("/whatsapp/conexion", summary="Estado privado del WhatsApp de plataforma")
+async def estado_whatsapp(response: Response, _: Actor = Depends(requiere_rol(Rol.superadmin))):
+    response.headers["Cache-Control"] = "no-store"
+    return await _puente("status")
+
+@router.post("/whatsapp/conexion", summary="Iniciar vínculo WhatsApp de plataforma")
+async def conectar_whatsapp(response: Response, _: Actor = Depends(requiere_rol(Rol.superadmin))):
+    response.headers["Cache-Control"] = "no-store"
+    return await _puente("connect")
 
 # ------------------------------------------------------------------ plantillas
 @router.get("/plantillas", response_model=list[PlantillaSalida], summary="Plantillas por canal y su aprobación")
