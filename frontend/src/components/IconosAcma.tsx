@@ -43,7 +43,7 @@ const TRAZOS: Record<string, ReactNode> = {
 const ICONO_MODULO: Record<string, string> = {
   usuarios: 'usuarios', tenants: 'edificio', prestadores: 'edificio', unidades: 'edificio',
   contratos: 'documento', alertas: 'campana', capacitacion: 'libro', auditoria: 'escudo',
-  catalogos: 'carpeta', formularios: 'documento', mis_formularios: 'checklist',
+  catalogos: 'carpeta', formularios: 'documento', bitacoras: 'documento', mis_formularios: 'checklist',
   biblioteca: 'libro', operaciones: 'actividad', folios: 'folios', app_campo: 'herramientas',
   preventivos: 'calendario', reasignaciones: 'sincronizar', minuta: 'documento',
   seguimiento: 'actividad', clasificacion: 'checklist', notificaciones: 'campana',
