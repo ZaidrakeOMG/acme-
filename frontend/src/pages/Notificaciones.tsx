@@ -5,29 +5,18 @@ import { mensajeDeError } from '../services/api'
 import {
   borrarMiTelefono, fijarConsentimiento, guardarMiTelefono, miTelefono, pedirCodigo, verificarTelefono,
 } from '../services/mensajeria'
-import { bandejaNotificaciones, eventosNotificables, guardarPreferencia, marcarLeidas, preferencias } from '../services/minutas'
+import { bandejaNotificaciones, marcarLeidas } from '../services/minutas'
 import type { CanalMensajeria, MiTelefono } from '../types/mensajeria'
-import type { EventoNotificable, Notificacion, Preferencia } from '../types/minutas'
+import type { Notificacion } from '../types/minutas'
 import { fecha as fmtFecha } from './folios/comunes'
 
-interface CanalDisponible {
-  clave: string
-  nombre: string
-  disponible?: boolean
-  requiere_telefono?: boolean
-  modo?: string
-}
-
 /**
- * Bandeja de notificaciones (canal app) y preferencias de canal por evento (§6.1). Desde F2-02 WhatsApp y SMS son
+ * Bandeja de notificaciones (canal app). Desde F2-02 WhatsApp y SMS son
  * canales normales: el usuario registra su celular, lo verifica con un código y da su consentimiento por canal.
  */
 export function Notificaciones() {
   const [lista, setLista] = useState<Notificacion[]>([])
   const [soloNoLeidas, setSoloNoLeidas] = useState(false)
-  const [eventos, setEventos] = useState<EventoNotificable[]>([])
-  const [canales, setCanales] = useState<CanalDisponible[]>([])
-  const [prefs, setPrefs] = useState<Record<string, string[]>>({})
   const [telefono, setTelefono] = useState<MiTelefono | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -35,26 +24,12 @@ export function Notificaciones() {
   const cargar = useCallback(async () => {
     try {
       setLista(await bandejaNotificaciones(soloNoLeidas, 100))
-      const [ev, pr, tel] = await Promise.all([eventosNotificables(), preferencias(), miTelefono()])
-      setEventos(ev.eventos)
-      setCanales((ev as unknown as { canales: CanalDisponible[] }).canales ?? [])
-      setPrefs(Object.fromEntries(pr.map((p: Preferencia) => [p.evento, p.canales])))
-      setTelefono(tel)
     } catch (e) { setError(mensajeDeError(e)) }
   }, [soloNoLeidas])
   useEffect(() => { void cargar() }, [cargar])
-
-  async function alternar(evento: string, canal: string, defecto: string[]) {
-    const actual = prefs[evento] ?? defecto
-    const nuevos = actual.includes(canal) ? actual.filter((c) => c !== canal) : [...actual, canal]
-    try {
-      const p = await guardarPreferencia(evento, nuevos)
-      setPrefs({ ...prefs, [evento]: p.canales })
-      setAviso('Preferencia guardada')
-    } catch (e) { setError(mensajeDeError(e)) }
-  }
-
-  const sinVerificar = telefono != null && !telefono.verificado
+  useEffect(() => {
+    void miTelefono().then(setTelefono).catch(e => setError(mensajeDeError(e)))
+  }, [])
 
   return (
     <div>
@@ -86,37 +61,7 @@ export function Notificaciones() {
         </div>
         <div className="space-y-5">
           <MiCelular telefono={telefono} alCambiar={setTelefono} alAvisar={setAviso} alFallar={setError} />
-          <Tarjeta titulo="Preferencias por evento">
-            <p className="mb-2 text-xs text-slate-500">Marca por qué canales quieres recibir cada evento.</p>
-            {sinVerificar && (
-              <p className="mb-2 text-xs text-amber-700">
-                WhatsApp y SMS solo llegan si tu celular está verificado y diste tu consentimiento.
-              </p>
-            )}
-            <ul className="space-y-2 text-sm" data-testid="preferencias">
-              {eventos.map((e) => {
-                const elegidos = prefs[e.clave] ?? e.canales_default
-                return (
-                  <li key={e.clave} className="border-b border-slate-100 pb-1">
-                    <p className="font-medium text-slate-800">{e.nombre}</p>
-                    <div className="flex flex-wrap gap-3">
-                      {canales.map((c) => (
-                        <label key={c.clave} className="flex items-center gap-1 text-xs">
-                          <input type="checkbox" checked={elegidos.includes(c.clave)}
-                            onChange={() => void alternar(e.clave, c.clave, e.canales_default)}
-                            aria-label={`${e.nombre} por ${c.clave}`} />
-                          {c.clave}
-                          {c.requiere_telefono && c.disponible === false && (
-                            <span className="text-slate-400">(inactivo)</span>
-                          )}
-                        </label>
-                      ))}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </Tarjeta>
+
         </div>
       </div>
     </div>
@@ -134,11 +79,15 @@ function MiCelular({ telefono, alCambiar, alAvisar, alFallar }: {
   const [codigo, setCodigo] = useState('')
   const [pidiendo, setPidiendo] = useState(false)
   const [canalCodigo, setCanalCodigo] = useState<CanalMensajeria>('sms')
+  const [codigoSolicitado, setCodigoSolicitado] = useState(false)
 
   async function ejecutar(accion: () => Promise<MiTelefono>, mensaje: string) {
     alFallar(null)
+    alAvisar(null)
     try {
       alCambiar(await accion())
+      setCodigoSolicitado(false)
+      setCodigo('')
       alAvisar(mensaje)
     } catch (e) { alFallar(mensajeDeError(e)) }
   }
@@ -181,18 +130,28 @@ function MiCelular({ telefono, alCambiar, alAvisar, alFallar }: {
                 <Boton variante="secundario" disabled={pidiendo} onClick={() => {
                   setPidiendo(true)
                   alFallar(null)
+                  alAvisar(null)
+                  setCodigoSolicitado(false)
+                  setCodigo('')
                   void pedirCodigo(canalCodigo)
-                    .then((r) => alAvisar(r.modo === 'stub'
-                      ? 'Código generado (modo simulado: míralo en la bitácora de mensajería)'
-                      : `Código enviado por ${r.canal}`))
+                    .then((r) => {
+                      if (!r.enviado) {
+                        alFallar(r.mensaje || 'No se pudo enviar el código. Intenta el otro canal o contacta al administrador.')
+                        return
+                      }
+                      setCodigoSolicitado(true)
+                      alAvisar(r.modo === 'stub'
+                        ? 'Código generado en modo simulado de pruebas: no se envió a tu celular.'
+                        : `Código aceptado por el proveedor de ${r.canal === 'whatsapp' ? 'WhatsApp' : 'SMS'}. Puede tardar en llegar.`)
+                    })
                     .catch((e) => alFallar(mensajeDeError(e)))
                     .finally(() => setPidiendo(false))
                 }}>Enviarme el código</Boton>
               </div>
               <div className="flex flex-wrap items-end gap-2">
                 <Campo etiqueta="Código" value={codigo} inputMode="numeric" maxLength={6}
-                  onChange={(e) => setCodigo(e.target.value)} />
-                <Boton onClick={() => void ejecutar(() => verificarTelefono(codigo), 'Celular verificado')}>
+                  onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                <Boton disabled={pidiendo || !codigoSolicitado || !/^\d{6}$/.test(codigo)} onClick={() => void ejecutar(() => verificarTelefono(codigo), 'Celular verificado')}>
                   Verificar
                 </Boton>
               </div>

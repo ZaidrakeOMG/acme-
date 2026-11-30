@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PreferenciasNotificaciones } from '../components/PreferenciasNotificaciones'
 import { FotoPerfil } from '../components/FotoPerfil'
 import { SelectorApariencia } from '../components/SelectorApariencia'
 import { Aviso, Boton, Campo, Encabezado, Tarjeta } from '../components/ui'
@@ -31,6 +32,7 @@ export function Seguridad() {
       <Encabezado titulo="Configuración de mi cuenta" descripcion="Fotografía, apariencia, verificación en dos pasos y contraseña." />
       <FotoPerfil />
       <SelectorApariencia />
+      <PreferenciasNotificaciones />
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
 
       <Tarjeta titulo="Verificación en dos pasos (TOTP)">

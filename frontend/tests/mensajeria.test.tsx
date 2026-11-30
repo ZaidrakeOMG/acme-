@@ -112,7 +112,7 @@ describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
     const llamadas = await entrar('despachador', '/notificaciones', {
       'GET /api/usuarios/me/telefono': () => ({ json: estado }),
       'PUT /api/usuarios/me/telefono': () => { estado = sinVerificar; return { json: estado } },
-      'POST /api/usuarios/me/telefono/codigo': () => ({ json: { enviado: true, canal: 'sms', minutos: 10, modo: 'stub' } }),
+      'POST /api/usuarios/me/telefono/codigo': () => ({ json: { enviado: true, canal: 'sms', minutos: 10, modo: 'real' } }),
       'POST /api/usuarios/me/telefono/verificar': () => { estado = verificado; return { json: estado } },
       'PUT /api/usuarios/me/consentimiento': () => { estado = conWhatsapp; return { json: estado } },
     })
@@ -128,7 +128,7 @@ describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
     expect(within(tarjeta).getByLabelText('Consentimiento para whatsapp')).toBeDisabled()
 
     await user.click(within(tarjeta).getByRole('button', { name: 'Enviarme el código' }))
-    await screen.findByText(/modo simulado/)
+    await screen.findByText(/Código aceptado por el proveedor de SMS/)
     await user.type(within(tarjeta).getByLabelText('Código'), '482913')
     await user.click(within(tarjeta).getByRole('button', { name: 'Verificar' }))
     await screen.findByText('Verificado')
@@ -139,16 +139,37 @@ describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
       .toEqual({ canal: 'whatsapp', acepta: true })
   })
 
-  it('las preferencias por evento ya incluyen WhatsApp y SMS, sin leyendas de Fase 2', async () => {
-    const llamadas = await entrar('despachador', '/notificaciones', {
+  it('la bandeja no muestra preferencias por evento', async () => {
+    const llamadas = await entrar('despachador', '/notificaciones')
+    await screen.findByTestId('bandeja')
+    expect(screen.queryByTestId('preferencias')).not.toBeInTheDocument()
+    expect(llamadas.some(l => l.clave === 'GET /api/notificaciones/preferencias')).toBe(false)
+  })
+
+  it('un código rechazado no anuncia éxito ni permite verificar', async () => {
+    await entrar('despachador', '/notificaciones', {
+      'GET /api/usuarios/me/telefono': () => ({ json: sinVerificar }),
+      'POST /api/usuarios/me/telefono/codigo': () => ({ json: { enviado: false, canal: 'sms', minutos: 10, modo: 'stub', mensaje: 'Canal no configurado' } }),
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Enviarme el código' }))
+    await screen.findByText('Canal no configurado')
+    await user.type(screen.getByLabelText('Código'), '123456')
+    expect(screen.getByRole('button', { name: 'Verificar' })).toBeDisabled()
+    expect(screen.queryByText(/Código aceptado/)).not.toBeInTheDocument()
+  })
+
+  it('las preferencias por evento se editan desde Configuración', async () => {
+    const llamadas = await entrar('despachador', '/seguridad', {
       'GET /api/usuarios/me/telefono': () => ({ json: conWhatsapp }),
       'PUT /api/notificaciones/preferencias': (cuerpo) => ({ json: cuerpo }),
     })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Preferencias por evento' }))
     const preferencias = await screen.findByTestId('preferencias')
     expect(screen.queryByText(/Fase 2/)).not.toBeInTheDocument()
     const casilla = await screen.findByLabelText('Cambio de estado del folio por whatsapp')
 
-    const user = userEvent.setup()
     await user.click(casilla)
     await waitFor(() => expect(llamadas.some((l) => l.clave === 'PUT /api/notificaciones/preferencias')).toBe(true))
     const enviado = llamadas.find((l) => l.clave === 'PUT /api/notificaciones/preferencias')!.cuerpo as
