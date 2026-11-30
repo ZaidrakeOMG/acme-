@@ -74,12 +74,8 @@ describe('Clasificación de folios no críticos', () => {
     let leida = false
     const llamadas = await entrar('admin_un', '/notificaciones', {
       'GET /api/notificaciones': () => ({ json: [{ ...notificacion, leida_at: leida ? '2026-10-28T11:00:00Z' : null }] }),
-      // F2-02: la pantalla dibuja una casilla por cada canal que devuelve el servidor, ya no los tres fijos.
-      'GET /api/notificaciones/eventos': () => ({ json: { eventos: [{ clave: 'minuta.enviada', nombre: 'Minuta del día enviada', canales_default: ['app', 'push', 'email'] }], canales: [{ clave: 'app', nombre: 'Bandeja en la app', disponible: true }, { clave: 'push', nombre: 'Push', disponible: true }, { clave: 'email', nombre: 'Correo', disponible: true }] } }),
-      'GET /api/notificaciones/preferencias': () => ({ json: [{ evento: 'minuta.enviada', canales: ['app'] }] }),
       'GET /api/usuarios/me/telefono': () => ({ json: { telefono_mascara: null, tiene_telefono: false, verificado: false, verificado_at: null, whatsapp: { consentimiento_at: null, baja_at: null, activo: false }, sms: { consentimiento_at: null, baja_at: null, activo: false }, aviso_privacidad: 'Aviso de prueba' } }),
       'POST /api/notificaciones/leidas': () => { leida = true; return { json: { marcadas: 1 } } },
-      'PUT /api/notificaciones/preferencias': (cuerpo) => ({ json: cuerpo }),
     })
     expect(await screen.findByLabelText('Notificaciones: 1 sin leer')).toBeInTheDocument()
     const bandeja = await screen.findByTestId('bandeja')
@@ -88,11 +84,8 @@ describe('Clasificación de folios no críticos', () => {
     await user.click(within(bandeja).getByRole('button', { name: 'Leída' }))
     await waitFor(() => expect(llamadas.find((l) => l.clave === 'POST /api/notificaciones/leidas')!.cuerpo).toEqual({ ids: ['n1'] }))
     await waitFor(() => expect(within(screen.getByTestId('bandeja')).queryByRole('button', { name: 'Leída' })).not.toBeInTheDocument())
-    // Preferencias: activar el correo para la minuta.
-    const prefs = screen.getByTestId('preferencias')
-    expect(within(prefs).getByLabelText('Minuta del día enviada por app')).toBeChecked()
-    expect(within(prefs).getByLabelText('Minuta del día enviada por email')).not.toBeChecked()
-    await user.click(within(prefs).getByLabelText('Minuta del día enviada por email'))
-    await waitFor(() => expect(llamadas.find((l) => l.clave === 'PUT /api/notificaciones/preferencias')!.cuerpo).toEqual({ evento: 'minuta.enviada', canales: ['app', 'email'] }))
+    // El editor se mudó a Configuración; esta bandeja ya no lo monta.
+    expect(screen.queryByTestId('preferencias')).not.toBeInTheDocument()
+    expect(llamadas.some(l => l.clave === 'GET /api/notificaciones/preferencias')).toBe(false)
   })
 })

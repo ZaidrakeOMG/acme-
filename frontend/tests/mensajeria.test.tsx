@@ -179,6 +179,16 @@ describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
     expect(within(preferencias).getByText('(inactivo)')).toBeInTheDocument()
   })
 
+  it('conserva y muestra las preferencias ya guardadas al abrir Configuración', async () => {
+    await entrar('despachador', '/seguridad', {
+      'GET /api/notificaciones/preferencias': () => ({ json: [{ evento: 'folio.estado', canales: ['app', 'whatsapp'] }] }),
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Preferencias por evento' }))
+    expect(await screen.findByLabelText('Cambio de estado del folio por whatsapp')).toBeChecked()
+    expect(screen.getByLabelText('Cambio de estado del folio por push')).not.toBeChecked()
+  })
+
   it('muestra el consumo del mes con aviso cuando se acerca al tope', async () => {
     await entrar('admin_prestador', '/mensajeria')
     const panel = await screen.findByTestId('consumo-mensajeria')
