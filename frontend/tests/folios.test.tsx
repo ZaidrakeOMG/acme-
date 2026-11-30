@@ -201,7 +201,7 @@ describe('Folios exclusivos del técnico', () => {
   })
   it.each(['/folios/nuevo','/campo/nuevo'])('bloquea la ruta directa %s', async ruta => {
     const llamadas = await entrar('tecnico',ruta)
-    await screen.findByText(/no tienes permiso/i)
+    await screen.findByRole('heading', { name: 'Sin acceso' })
     expect(screen.queryByRole('heading',{name:'Nuevo folio'})).not.toBeInTheDocument()
     expect(llamadas.some(l=>l.clave==='POST /api/folios')).toBe(false)
   })
