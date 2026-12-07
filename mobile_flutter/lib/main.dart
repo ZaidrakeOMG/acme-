@@ -200,7 +200,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
         'window.__acmaGpsNativoDisponible = true;'
-        'window.__acmaAppVersion = "0.1.13";',
+        'window.__acmaAppVersion = "0.1.14";',
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
