@@ -2,6 +2,7 @@
 from datetime import UTC, datetime
 from hmac import compare_digest
 import json
+import re
 import secrets
 from uuid import UUID
 
@@ -83,7 +84,8 @@ def salida_callback(resultado):
 @router.get("/callback", include_in_schema=False)
 async def callback(request: Request, state: str = "", code: str = "", error: str = ""):
     cookie = request.cookies.get(COOKIE, "")
-    if not svc.configurado() or not state or not cookie or len(state) > 128 or not compare_digest(state, cookie):
+    if (not svc.configurado() or not re.fullmatch(r'[A-Za-z0-9_-]{43}', state)
+            or not re.fullmatch(r'[A-Za-z0-9_-]{43}', cookie) or not compare_digest(state, cookie)):
         return salida_callback("estado_invalido")
     try:
         async with redis_cliente() as r:
