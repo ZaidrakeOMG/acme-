@@ -11,7 +11,7 @@ Idempotente: no hace nada si ya existen los tipos de medidor globales. Se ejecut
 (o solo: `python -m scripts.seed_medidores`).
 """
 import asyncio
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 

@@ -348,7 +348,6 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
           final multiple = parametros.mode == FileSelectorMode.openMultiple;
           final elegidos = await FilePicker.pickFiles(
             type: FileType.any,
-            allowMultiple: multiple,
           );
           final actual = Uri.tryParse(await controller.currentUrl() ?? '');
           if (actual == null || !ConfiguracionAcma.mismoOrigen(origen, actual)) return <String>[];
