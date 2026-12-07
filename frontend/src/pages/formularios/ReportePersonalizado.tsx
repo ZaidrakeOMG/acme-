@@ -32,7 +32,7 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
   const [datos,setDatos]=useState<Datos|null>(null)
   const [aviso,setAviso]=useState('')
   const [ocupado,setOcupado]=useState(false)
-  const [vista,setVista]=useState(false)
+  const [vista,setVista]=useState(modo==='usar')
   const [confirmar,setConfirmar]=useState(false)
   async function cargar(){setDatos(await api<Datos>(base))}
   useEffect(()=>{cargar().catch(e=>setAviso(mensajeDeError(e)))},[base])
@@ -55,7 +55,8 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
   function descargarFormato(f:Formato){return ejecutar(async()=>{abrirBlob(await descargar(base+'/archivo/'+f,undefined,{metodo:'POST',cuerpo:diseno}),'reporte-'+detalle.id+'.'+f)})}
   const historial=<section className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Histórico de envíos</h4><Boton variante="secundario" disabled={ocupado} onClick={()=>void ejecutar(cargar)}>Actualizar</Boton></div>
-    {!datos?.historial.length&&<p className="text-sm text-slate-500">Todavía no hay reportes enviados para esta referencia.</p>}
+    {datos&&!datos.historial.length&&<p className="text-sm text-slate-500">Todavía no hay reportes enviados para esta referencia.</p>}
+    {!datos&&!aviso&&<p role="status" className="text-sm text-slate-500">Cargando envíos…</p>}
     {datos?.historial.map(h=><div className="rounded-xl border p-3 text-sm space-y-1" key={h.id}>
       <div className="flex flex-wrap items-center justify-between gap-2"><b className="break-all">{h.destinatario}</b><span className="rounded-full bg-slate-100 px-2 py-1 text-xs">{h.estado==='enviada'?'Aceptado por servidor':h.estado}</span></div>
       <p>{h.asunto}</p><p className="text-xs text-slate-500">{new Date(h.creado_at).toLocaleString('es-MX')} · {h.enviado_por||'Usuario registrado'} · {h.diseno?.nombre||'Reporte'} · {(h.diseno?.formato||'pdf').toUpperCase()}</p>
@@ -70,7 +71,7 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
     <div className={editar?"grid gap-4 lg:grid-cols-2":"grid gap-4"}>
       <div className="space-y-3 rounded-xl border p-4">
         <h5 className="font-semibold">1. Diseño y versión</h5>
-        <label className="block text-sm">Diseños guardados<select disabled={!!plantillaInicial&&!editar} className="mt-1 block w-full rounded-lg border p-2" value={plantilla} onChange={e=>{const p=datos?.plantillas.find(x=>x.id===e.target.value);if(p)aplicar(p);else{setPlantilla('');setFaltantes(0)}}}><option value="">{editar?'Nuevo diseño':'Selecciona un diseño guardado'}</option>{(plantillaInicial&&!editar?[plantillaInicial]:datos?.plantillas)?.map(p=><option key={p.id} value={p.id}>{p.nombre} · V{p.version}</option>)}</select></label>
+        <label className="block text-sm">Diseños guardados<select className="mt-1 block w-full rounded-lg border p-2" value={plantilla} onChange={e=>{const p=datos?.plantillas.find(x=>x.id===e.target.value)??(plantillaInicial?.id===e.target.value?plantillaInicial:undefined);if(p)aplicar(p);else{setPlantilla('');setFaltantes(0)}}}><option value="">{editar?'Nuevo diseño':'Selecciona un diseño guardado'}</option>{(datos?.plantillas??(plantillaInicial?[plantillaInicial]:[])).map(p=><option key={p.id} value={p.id}>{p.nombre} · V{p.version}</option>)}</select></label>
         {faltantes>0&&<Aviso>{faltantes} campos de este diseño no existen en la captura actual. {editar?'Revisa la selección; la versión anterior permanece guardada.':'Elige otro diseño o crea una nueva versión compatible en el Diseñador.'}</Aviso>}
         {!editar&&!plantillaInicial&&datos&&!datos.plantillas.length&&<Aviso>No hay diseños guardados compatibles. Abre el modo Diseñador de reportes y selecciona este folio para crear uno.</Aviso>}
         {editar?<>
@@ -94,7 +95,9 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
     <div className="rounded-xl border p-4 space-y-3">
       <h5 className="font-semibold">3. Vista previa y documentos</h5>
       <div className="flex flex-wrap gap-2"><Boton variante="secundario" disabled={!listo||!compatible} onClick={()=>setVista(v=>!v)}>{vista?'Ocultar vista previa':'Vista previa'}</Boton>{FORMATOS.map(f=><Boton key={f.id} variante="secundario" disabled={ocupado||!listo||!compatible} onClick={()=>void descargarFormato(f.id)}>Descargar {f.nombre}</Boton>)}</div>
-      {vista&&listo&&compatible&&<div className="mx-auto max-w-2xl rounded-lg border bg-white text-slate-900 p-4 sm:p-6 shadow-sm"><div className="border-b-4 pb-3" style={{borderColor:color}}><p className="font-bold tracking-widest" style={{color}}>ACMA</p><h3 className="text-xl font-bold">{titulo}</h3><p className="text-xs text-slate-500 break-all">{detalle.id}</p></div>{elegidos.map(c=><div key={c.clave} className="border-b py-2 text-sm"><b style={{color}}>{c.etiqueta}</b><p className="whitespace-pre-wrap break-words">{c.valor}</p></div>)}<p className="mt-3 text-xs text-slate-500">Vista de campos. Descarga el formato elegido para revisar la maquetación y evidencias reales.</p></div>}
+      {vista&&listo&&compatible&&<div className="overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full text-left text-sm"><thead className="bg-slate-700 text-white"><tr><th className="p-3">Campo</th><th className="p-3">Respuesta registrada</th></tr></thead><tbody className="divide-y divide-slate-200">{elegidos.map(c=><tr key={c.clave} className="odd:bg-white even:bg-slate-50"><th scope="row" className="w-2/5 p-3 align-top font-medium text-slate-700">{c.etiqueta}</th><td className="p-3 whitespace-pre-wrap break-words">{c.valor}</td></tr>)}</tbody></table>
+        <p className="p-3 text-xs text-slate-500">Consulta de datos. El diseño corporativo y el logotipo se aplican únicamente al PDF descargado.</p></div>}
     </div>
     {enviar&&<div className="rounded-xl border p-4 space-y-3">
       <h5 className="font-semibold">4. Enviar reporte por correo</h5>
@@ -107,6 +110,6 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
       <Boton disabled={ocupado||!confirmar||!listo||!compatible||!formatos.length||!destino.trim()||!asunto.trim()} onClick={()=>void ejecutar(async()=>{const r=await api<{resultados:{destinatario:string;estado:string}[]}>(base+'/enviar',{metodo:'POST',cuerpo:{...diseno,formatos,destinatarios:destino.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),asunto,mensaje}});setConfirmar(false);setAviso(r.resultados.map(x=>x.destinatario+': '+(x.estado==='enviada'?'aceptado por servidor':'fallido')).join(' · '));await cargar()})}>{ocupado?'Procesando…':'Enviar reporte'}</Boton>
       <p className="text-xs text-slate-500">Se envía un correo individual a cada destinatario, con los formatos marcados. Se guarda cada archivo exacto en el histórico y se programa su respaldo.</p>
     </div>}
-    {enviar&&historial}
+    {enviar&&modo==='completo'&&historial}
   </section>
 }
