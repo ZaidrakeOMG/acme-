@@ -43,7 +43,7 @@ export function Llenar() {
         api<Calidad>('/formularios/calidad-foto-defaults').then(setCalidad).catch(() => setCalidad(null))
         const existente = params.get('respuesta')
         const r = existente ? await obtenerRespuesta(existente, params.get('mias') === 'true') : await crearRespuesta(f.id, params.get('origen') ?? 'independiente', contexto, params.get('referencia'))
-        if (existente && r.numero_version !== f.numero_version_publicada) {
+        if (existente && typeof f.version_actual === 'number' && r.numero_version !== f.version_actual) {
           const esquema = await api<Formulario['esquema_json']>('/formularios/respuestas/'+r.id+'/esquema')
           setFormulario({...f,esquema_json:esquema})
         }

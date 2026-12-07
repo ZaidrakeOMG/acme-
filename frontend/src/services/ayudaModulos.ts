@@ -64,6 +64,11 @@ const GUIAS: Record<string, Omit<GuiaModulo, 'id'>> = {
     pasos: ['Abre Formularios dinámicos y localiza el constructor.', 'Crea un formulario o abre uno que ya exista.', 'Agrega campos y configura cuáles son obligatorios.', 'Guarda un borrador y comprueba las validaciones.', 'Publica la versión cuando esté lista y revisa que aparezca en Mis formularios.'],
     consejo: 'Una versión publicada puede tener restricciones de edición; comprueba el efecto antes de publicar.',
   },
+  cancelaciones_formularios: {
+    objetivo: 'Revisar solicitudes de cancelación y autorizar nuevas capturas conservando el historial.',
+    pasos: ['Abre Cancelación de formularios desde Seguimiento.', 'Revisa el folio, técnico, referencia y motivo de la solicitud.', 'Escribe la razón de tu decisión y aprueba o rechaza.', 'Si apruebas, el técnico encontrará una nueva captura en Mis formularios.'],
+    consejo: 'El original permanece inmutable. No se cancela el folio ni se revierten efectos operativos automáticamente.',
+  },
   bitacoras: {
     objetivo: 'Consultar formularios históricos enviados por técnicos y exportar entregables PDF.',
     pasos: ['Abre Bitácoras.', 'Busca por formulario, técnico o unidad.', 'Selecciona el rango de fechas.', 'Abre Ver para consultar las respuestas.', 'Pulsa PDF para descargar el entregable con evidencias disponibles.'],

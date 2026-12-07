@@ -27,9 +27,6 @@ Future<void> _acmaBackgroundMessage(RemoteMessage message) async {
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isAndroid && DefaultFirebaseOptions.configurado) {
-    FirebaseMessaging.onBackgroundMessage(_acmaBackgroundMessage);
-  }
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Color(0xFF680E21),
     statusBarIconBrightness: Brightness.light,
@@ -92,7 +89,10 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
   Future<bool> _iniciarFirebase() async {
     if (!Platform.isAndroid || !DefaultFirebaseOptions.configurado) return false;
     try {
-      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      }
+      FirebaseMessaging.onBackgroundMessage(_acmaBackgroundMessage);
       _tokenSub = FirebaseMessaging.instance.onTokenRefresh.listen((_) => unawaited(_registrarPush()));
       _mensajeSub = FirebaseMessaging.onMessage.listen((m) {
         if (!mounted) return;

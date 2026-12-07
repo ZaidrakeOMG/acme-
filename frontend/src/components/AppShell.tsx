@@ -312,11 +312,11 @@ function AppShellContenido() {
               <IconoAcma nombre="inicio" />
             </NavLink>
             {modulos.filter(m => ['folios', 'operaciones', 'inventario', 'notificaciones'].includes(m.id)).map(m => (
-              <NavLink to={m.ruta} key={m.id} aria-label={m.nombre}
-                title={m.nombre} onClick={volverAlInicio}
+              <button type="button" key={m.id} aria-label={'Abrir ' + m.nombre}
+                title={m.nombre} onClick={() => setMenuDesplegado(true)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20">
                 <IconoAcma nombre={m.id} />
-              </NavLink>
+              </button>
             ))}
           </nav>
         )}

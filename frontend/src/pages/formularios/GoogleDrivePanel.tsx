@@ -90,7 +90,7 @@ export function GoogleDrivePanel({ administrador, alCambiar }: { administrador: 
         </>}
         {listo && estado?.carpeta?.id && <>
           <p>Destino: <a className="font-medium underline" href={carpetaUrl(estado.carpeta.id)} target="_blank" rel="noreferrer">{estado.carpeta.nombre}</a></p>
-          <p className="text-xs text-slate-500">Piloto manual. No se respaldan bitácoras automáticamente en esta versión.</p>
+          <p className="text-xs text-slate-500">Respaldo automático en segundo plano. Los formularios, evidencias y reportes enviados se procesan por el Worker; los fallos se reintentan.</p>
           <Boton variante="secundario" disabled={ocupado} onClick={() => void ejecutar('prueba')}>Probar PDF y Excel</Boton>
         </>}
         {ocupado && <p role="status" className="text-xs text-slate-500">Procesando…</p>}
