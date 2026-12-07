@@ -1,5 +1,5 @@
 import { AvatarPerfil } from './FotoPerfil'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { Component, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
 import { useAuth } from '../contexts/AuthContext'
@@ -10,6 +10,22 @@ import { IndicadorEstadoTestBot } from './IndicadorEstadoTestBot'
 import { useIndicadoresTestBot, type IndicadoresTestBot } from '../services/testbotEstadoVisual'
 import { IconoAcma } from './IconosAcma'
 import { TestBotAcma } from './TestBotAcma'
+
+class RecuperacionModulo extends Component<{ children: ReactNode }, { fallo: boolean }> {
+  state = { fallo: false }
+  static getDerivedStateFromError() { return { fallo: true } }
+  render() {
+    if (!this.state.fallo) return this.props.children
+    return <section role="alert" className="rounded-xl border border-amber-300 bg-white p-5 text-slate-900">
+      <h2 className="font-semibold">No se pudo mostrar este módulo</h2>
+      <p className="mt-2 text-sm">Puedes volver a intentarlo o regresar al inicio. Si estabas capturando, revisa el borrador antes de continuar.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="button" className="rounded-lg bg-primario px-4 py-2 text-white" onClick={()=>this.setState({fallo:false})}>Reintentar</button>
+        <NavLink className="rounded-lg border px-4 py-2" to="/">Volver al inicio</NavLink>
+      </div>
+    </section>
+  }
+}
 
 const GRUPOS: GrupoModulo[] = ['Operación', 'Seguimiento', 'Administración', 'Finanzas y activos', 'Análisis']
 
@@ -395,7 +411,7 @@ function AppShellContenido() {
         </header>
         <main id="contenido-acma" className="acma-contenido mx-auto w-full min-w-0 max-w-[1480px] flex-1 px-3 pb-24 pt-5 sm:px-5 sm:pt-7 lg:px-7 xl:px-9 lg:pb-10">
           {modoOffline && <div role="status" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><strong>Modo sin conexión.</strong> Trabaja con los datos descargados. Los cambios se sincronizarán después de validar tu sesión al recuperar internet.</div>}
-          <Outlet />
+          <RecuperacionModulo key={ubicacion.pathname+ubicacion.search}><Outlet /></RecuperacionModulo>
         </main>
       </div>
 

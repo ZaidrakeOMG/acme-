@@ -36,7 +36,9 @@ export function BitacorasFolios(){
   const plantillas=fuentes.flatMap(f=>f.plantillas.map(p=>({p,etiqueta:f.cliente+' · '+f.formulario+' · '+f.prestador})))
   const [buscar,setBuscar]=useState(''),[desde,setDesde]=useState(''),[hasta,setHasta]=useState(''),[pagina,setPagina]=useState(1)
   const [detalle,setDetalle]=useState<Detalle|null>(null),[ocupado,setOcupado]=useState(false),[aviso,setAviso]=useState(''),[tab,setTab]=useState<Pestaña>('datos')
-  const {datos,error,cargando}=useRecurso<Listado>(modo==='historico'&&activa?RAIZ:null,{buscar,desde:desde||undefined,hasta:hasta||undefined,pagina:String(pagina),plantilla_id:activa?.id})
+  const [buscarEstable,setBuscarEstable]=useState(buscar)
+  useEffect(()=>{const t=setTimeout(()=>setBuscarEstable(buscar),350);return ()=>clearTimeout(t)},[buscar])
+  const {datos,error,cargando}=useRecurso<Listado>(modo==='historico'&&activa?RAIZ:null,{buscar:buscarEstable,desde:desde||undefined,hasta:hasta||undefined,pagina:String(pagina),plantilla_id:activa?.id})
   const listado=datos?.plantilla_id===activa?.id?datos:null
   async function abrir(id:string){setOcupado(true);setAviso('');try{setDetalle(await api<Detalle>(RAIZ+'/'+id));setTab('reportes')}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
   function cambiarModo(nuevo:Modo){
@@ -61,11 +63,12 @@ export function BitacorasFolios(){
       <Tarjeta><div className="space-y-3"><h3 className="font-semibold">Selecciona el cliente y formulario de origen</h3><p className="text-sm text-slate-500">ACMA utiliza automáticamente una captura real de ese formulario como ejemplo. No necesitas buscar un folio en el histórico.</p>
       {catalogo.error&&<Aviso>{catalogo.error}</Aviso>}
       <label className="block text-sm">Origen del diseño<select className="mt-1 w-full rounded-lg border p-3" value={fuente?.id??''} onChange={e=>setFuenteId(e.target.value)}><option value="" disabled>Selecciona un origen</option>{fuentes.map(f=><option key={f.id} value={f.id}>{f.cliente} · {f.formulario} · {f.prestador}</option>)}</select></label>
-      {!fuentes.length&&!catalogo.cargando&&<Aviso>No hay formularios de folios enviados todavía. Se necesita una captura real para crear el diseño.</Aviso>}
-      <Boton variante="secundario" onClick={()=>void catalogo.recargar()}>Actualizar orígenes</Boton>
+      {catalogo.cargando&&!fuentes.length&&<p role="status">Consultando orígenes…</p>}
+      {catalogo.datos!==null&&!fuentes.length&&!catalogo.cargando&&!catalogo.error&&<Aviso>No hay formularios de folios enviados todavía. Se necesita una captura real para crear el diseño.</Aviso>}
+      <Boton variante="secundario" disabled={catalogo.cargando} onClick={()=>void catalogo.recargar()}>{catalogo.cargando?'Actualizando…':'Actualizar orígenes'}</Boton>
       </div></Tarjeta>
       {muestra.error&&<Aviso>{muestra.error}</Aviso>}
-      {fuente&&muestra.datos?.id===fuente.id&&!muestra.error?<Tarjeta><p className="text-xs text-slate-500 mb-3">Ejemplo: {muestra.datos.folio} · {muestra.datos.tecnico}</p><ReportePersonalizado key={'diseno-'+fuente.id} detalle={muestra.datos} raiz={RAIZ} modo="disenar" onGuardar={guardar}/></Tarjeta>:fuente&&<p role="status">Cargando campos del formulario…</p>}
+      {fuente&&muestra.datos?.id===fuente.id&&!muestra.error?<Tarjeta><p className="text-xs text-slate-500 mb-3">Ejemplo: {muestra.datos.folio} · {muestra.datos.tecnico}</p><ReportePersonalizado key={'diseno-'+fuente.id} detalle={muestra.datos} raiz={RAIZ} modo="disenar" onGuardar={guardar}/></Tarjeta>:fuente&&!muestra.error&&<p role="status">Cargando campos del formulario…</p>}
     </div>
   }
   if(detalle){
@@ -104,7 +107,7 @@ export function BitacorasFolios(){
     {activa&&<>
     <Tarjeta><div className="grid gap-3 sm:grid-cols-3"><Campo etiqueta="Buscar folio, referencia, técnico o unidad" value={buscar} onChange={e=>{setBuscar(e.target.value);setPagina(1)}}/><Campo etiqueta="Desde" type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1)}}/><Campo etiqueta="Hasta" type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1)}}/></div><p className="mt-3 text-xs text-slate-500">Zona horaria: Monterrey · Se muestran entregas enviadas, no borradores.</p><div className="mt-2"><Boton variante="secundario" onClick={()=>{setBuscar('');setDesde('');setHasta('');setPagina(1)}}>Limpiar filtros</Boton></div></Tarjeta>
     <Tarjeta>
-      <div className="flex items-center justify-between gap-2 mb-3"><h3 className="font-semibold">{activa.nombre} · V{activa.version}</h3><span className="text-sm tabular-nums text-slate-500">{listado?.total??0} resultados</span></div>
+      <div className="flex items-center justify-between gap-2 mb-3"><h3 className="font-semibold">{activa.nombre} · V{activa.version}</h3><span className="text-sm tabular-nums text-slate-500">{error?'Sin actualizar':listado?`${listado.total} resultados`:'Consultando…'}</span></div>
       {(aviso||error)&&<Aviso>{aviso||error}</Aviso>}
       {cargando||(!listado&&!error)?<p role="status">Consultando folios…</p>:!error&&<Tabla filas={listado?.filas??[]} vacio="No hay folios compatibles con este diseño y los filtros." columnas={[
         ...(activa.columnas??['folio','tecnico','cliente','unidad','estado_envio']).map(k=>({titulo:COLUMNAS_HISTORICO.find(c=>c.id===k)?.nombre??k,celda:(r:Ficha)=>k==='folio'?r.folio:k==='tecnico'?r.tecnico:k==='cliente'?r.cliente:k==='unidad'?r.codigo_unidad+' · '+r.unidad:k==='estado_envio'?<Estado valor={r.estado_envio}/>:k==='enviado_at'?fecha(r.enviado_at):k==='formulario'?r.formulario+' · V'+r.version:k==='asignatario'?r.asignatario:r.id})),
