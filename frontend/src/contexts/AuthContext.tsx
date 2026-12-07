@@ -24,8 +24,11 @@ const AuthContext = createContext<EstadoAuth | null>(null)
 
 export function aplicarTema(tema: Pick<Tema, 'color_primario' | 'color_acento'>) {
   const raiz = document.documentElement.style
-  raiz.setProperty('--color-primario', tema.color_primario)
-  raiz.setProperty('--color-acento', tema.color_acento)
+  // Identidad anterior por defecto (también presente en perfiles offline).
+  // Conservar los colores personalizados que no correspondan a la pareja histórica.
+  const anterior = tema.color_primario.toUpperCase() === '#1C3D8F' && tema.color_acento.toUpperCase() === '#A2C62B'
+  raiz.setProperty('--color-primario', anterior ? '#AC1833' : tema.color_primario)
+  raiz.setProperty('--color-acento', anterior ? '#DA425A' : tema.color_acento)
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

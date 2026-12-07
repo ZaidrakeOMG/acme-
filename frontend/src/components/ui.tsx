@@ -158,9 +158,9 @@ export function Modal({ titulo, abierto, alCerrar, children }: { titulo: string;
 
 export function Encabezado({ titulo, descripcion, acciones }: { titulo: string; descripcion?: string; acciones?: ReactNode }) {
   return (
-    <div className="mb-5 flex w-full min-w-0 flex-wrap items-start justify-between gap-3 sm:mb-6 sm:items-end">
+    <div className="acma-encabezado-modulo mb-5 flex w-full min-w-0 flex-wrap items-start justify-between gap-3 sm:mb-6 sm:items-end">
       <div>
-        <h1 className="max-w-full break-words text-xl font-extrabold tracking-tight text-[#172d47] sm:text-2xl">{titulo}</h1>
+        <h1 className="max-w-full break-words text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{titulo}</h1>
         {descripcion && <p className="mt-1 max-w-full break-words text-sm text-slate-600">{descripcion}</p>}
       </div>
       {acciones}
