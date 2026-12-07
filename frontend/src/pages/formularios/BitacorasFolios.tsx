@@ -59,11 +59,11 @@ export function BitacorasFolios(){
   const muestra=useRecurso<Detalle>(modo==='disenador'&&fuente?RAIZ+'/'+fuente.id:null)
   const plantillas=fuentes.flatMap(f=>f.plantillas.map(p=>({p,etiqueta:f.cliente+' · '+f.formulario+' · '+f.prestador})))
   useEffect(()=>{
-    if(catalogo.datos!==null&&!seleccionInicial){
+    if((catalogo.datos!==null||catalogo.error)&&!seleccionInicial){
       setActiva(prev=>prev??plantillas[0]?.p??null)
       setSeleccionInicial(true)
     }
-  },[catalogo.datos,seleccionInicial])
+  },[catalogo.datos,catalogo.error,seleccionInicial])
   const [buscar,setBuscar]=useState(''),[desde,setDesde]=useState(''),[hasta,setHasta]=useState(''),[pagina,setPagina]=useState(1)
   const [detalle,setDetalle]=useState<Detalle|null>(null),[ocupado,setOcupado]=useState(false),[aviso,setAviso]=useState(''),[tab,setTab]=useState<Pestaña>('datos')
   const [buscarEstable,setBuscarEstable]=useState(buscar)
@@ -76,7 +76,7 @@ export function BitacorasFolios(){
     setModo(nuevo);setDetalle(null);setAviso('');setPagina(1)
   }
   function guardar(p:Plantilla){
-    setActiva(p);setSeleccionInicial(true);setModo('historico');setDetalle(null);setPagina(1);setBuscar('');setDesde('');setHasta('');setAviso('');void catalogo.recargar()
+    setActiva(p);setSeleccionInicial(true);setMostrarCampos(true);setModo('historico');setDetalle(null);setPagina(1);setBuscar('');setDesde('');setHasta('');setAviso('');void catalogo.recargar()
   }
   function elegirPlantilla(id:string){
     const p=plantillas.find(x=>x.p.id===id)?.p
@@ -138,7 +138,7 @@ export function BitacorasFolios(){
     {seleccionInicial&&<>
     <Tarjeta><div className="grid gap-3 sm:grid-cols-3"><Campo etiqueta="Buscar folio, referencia, técnico o unidad" value={buscar} onChange={e=>{setBuscar(e.target.value);setPagina(1)}}/><Campo etiqueta="Desde" type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1)}}/><Campo etiqueta="Hasta" type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1)}}/></div><p className="mt-3 text-xs text-slate-500">Zona horaria: Monterrey · Se muestran entregas enviadas, no borradores.</p><div className="mt-2"><Boton variante="secundario" onClick={()=>{setBuscar('');setDesde('');setHasta('');setPagina(1)}}>Limpiar filtros</Boton></div></Tarjeta>
     <Tarjeta>
-      <div className="flex items-center justify-between gap-2 mb-3"><h3 className="font-semibold">{activa.nombre} · V{activa.version}</h3><span className="text-sm tabular-nums text-slate-500">{error?'Sin actualizar':listado?`${listado.total} resultados`:'Consultando…'}</span></div>
+      <div className="flex items-center justify-between gap-2 mb-3"><h3 className="font-semibold">{activa?activa.nombre+' · V'+activa.version:'Resultados'}</h3><span className="text-sm tabular-nums text-slate-500">{error?'Sin actualizar':listado?`${listado.total} resultados`:'Consultando…'}</span></div>
       {(aviso||error)&&<Aviso>{aviso||error}</Aviso>}
       {cargando||(!listado&&!error)?<p role="status">Consultando folios…</p>:!error&&<TablaEnvios filas={listado?.filas??[]} abrir={abrir} ocupado={ocupado} plantilla={activa} mostrarCampos={mostrarCampos}/>} 
       <div className="mt-4 flex items-center justify-between gap-2 text-sm"><Boton variante="secundario" disabled={pagina===1||cargando} onClick={()=>setPagina(p=>p-1)}>Anterior</Boton><span>Página {pagina}</span><Boton variante="secundario" disabled={cargando||!listado||pagina*listado.limite>=listado.total} onClick={()=>setPagina(p=>p+1)}>Siguiente</Boton></div>
