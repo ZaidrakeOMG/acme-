@@ -43,7 +43,7 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
     setSeleccion(p.campos.filter(k=>disponibles.has(k)));setFaltantes(p.campos.filter(k=>!disponibles.has(k)).length)
   }
   function mover(i:number,d:number){
-    setSeleccion(prev=>{const arr=[...prev],j=i+d;if(j<0||j>=arr.length)return prev;[arr[i],arr[j]]=[arr[j],arr[i]];return arr})
+    setSeleccion(prev=>{const arr=[...prev],j=i+d;if(j<0||j>=arr.length)return prev;[arr[i],arr[j]]=[arr[j]!,arr[i]!];return arr})
   }
   function descargarFormato(f:Formato){return ejecutar(async()=>{abrirBlob(await descargar(base+'/archivo/'+f,undefined,{metodo:'POST',cuerpo:diseno}),'reporte-'+detalle.id+'.'+f)})}
   const historial=<section className="space-y-3">
