@@ -4,12 +4,23 @@ import { api, descargar, mensajeDeError } from '../../services/api'
 import { abrirBlob } from '../../services/minutas'
 
 type Detalle = {id:string; secciones:{titulo:string; campos:{clave:string; etiqueta:string; valor:string}[]}[]}
-type Datos = {plantillas:{id:string;nombre:string;campos:string[]}[]; historial:{id:string;destinatario:string;asunto:string;estado:string;creado_at:string}[]; sugerencias:string[]}
-export function ReportePersonalizado({detalle}:{detalle:Detalle}) {
-  const base='/formularios/bitacoras/'+detalle.id+'/reportes'
+type Formato='pdf'|'xlsx'|'docx'
+type Plantilla={id:string;nombre:string;campos:string[];version:number;titulo:string;color:string;portada:boolean;evidencias:boolean}
+type Historial={id:string;destinatario:string;asunto:string;estado:string;creado_at:string;enviado_por?:string;diseno?:{nombre?:string;formato?:Formato;version?:number}}
+type Datos={plantillas:Plantilla[];historial:Historial[];sugerencias:string[]}
+const FORMATOS: {id:Formato;nombre:string}[]=[{id:'pdf',nombre:'PDF'},{id:'xlsx',nombre:'Excel'},{id:'docx',nombre:'Word'}]
+
+export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',soloHistorial=false}:{detalle:Detalle;raiz?:string;soloHistorial?:boolean}) {
+  const base=raiz+'/'+detalle.id+'/reportes'
   const campos=detalle.secciones.flatMap(s=>s.campos)
   const [seleccion,setSeleccion]=useState<string[]>([])
-  const [nombre,setNombre]=useState('Reporte cliente V1')
+  const [nombre,setNombre]=useState('Reporte cliente')
+  const [titulo,setTitulo]=useState('Reporte de servicio ACMA')
+  const [color,setColor]=useState('#92203b')
+  const [portada,setPortada]=useState(true)
+  const [evidencias,setEvidencias]=useState(true)
+  const [plantilla,setPlantilla]=useState('')
+  const [formatos,setFormatos]=useState<Formato[]>(['pdf'])
   const [destino,setDestino]=useState('')
   const [asunto,setAsunto]=useState('Reporte de servicio ACMA')
   const [mensaje,setMensaje]=useState('Adjuntamos el reporte del servicio.')
@@ -20,31 +31,70 @@ export function ReportePersonalizado({detalle}:{detalle:Detalle}) {
   const [confirmar,setConfirmar]=useState(false)
   async function cargar(){setDatos(await api<Datos>(base))}
   useEffect(()=>{cargar().catch(e=>setAviso(mensajeDeError(e)))},[base])
-  const diseno={nombre,campos:seleccion}
+  useEffect(()=>{setConfirmar(false)},[seleccion,nombre,titulo,color,portada,evidencias,plantilla,formatos,destino,asunto,mensaje])
+  const diseno={nombre,titulo,color,portada,evidencias,campos:seleccion,plantilla_id:plantilla||null}
+  const listo=seleccion.length>0&&!!nombre.trim()&&!!titulo.trim()
   async function ejecutar(fn:()=>Promise<void>){setOcupado(true);setAviso('');try{await fn()}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
   const disponibles=new Set(campos.map(c=>c.clave))
-  return <section className="space-y-3 border-t pt-4">
-    <h4 className="font-semibold">Diseñador de reporte para clientes</h4>
-    <p className="text-xs text-slate-500">Selecciona solo los campos que deseas entregar. La respuesta original no cambia. El PDF siempre incluye los datos de identificación del servicio.</p>
+  const elegidos=seleccion.map(k=>campos.find(c=>c.clave===k)).filter((c):c is typeof campos[number]=>!!c)
+  const [faltantes,setFaltantes]=useState(0)
+  function aplicar(p:Plantilla){
+    setPlantilla(p.id);setNombre(p.nombre);setTitulo(p.titulo);setColor(p.color);setPortada(p.portada);setEvidencias(p.evidencias)
+    setSeleccion(p.campos.filter(k=>disponibles.has(k)));setFaltantes(p.campos.filter(k=>!disponibles.has(k)).length)
+  }
+  function mover(i:number,d:number){
+    setSeleccion(prev=>{const arr=[...prev],j=i+d;if(j<0||j>=arr.length)return prev;[arr[i],arr[j]]=[arr[j],arr[i]];return arr})
+  }
+  function descargarFormato(f:Formato){return ejecutar(async()=>{abrirBlob(await descargar(base+'/archivo/'+f,undefined,{metodo:'POST',cuerpo:diseno}),'reporte-'+detalle.id+'.'+f)})}
+  const historial=<section className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Histórico de envíos</h4><Boton variante="secundario" disabled={ocupado} onClick={()=>void ejecutar(cargar)}>Actualizar</Boton></div>
+    {!datos?.historial.length&&<p className="text-sm text-slate-500">Todavía no hay reportes enviados para esta referencia.</p>}
+    {datos?.historial.map(h=><div className="rounded-xl border p-3 text-sm space-y-1" key={h.id}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><b className="break-all">{h.destinatario}</b><span className="rounded-full bg-slate-100 px-2 py-1 text-xs">{h.estado==='enviada'?'Aceptado por servidor':h.estado}</span></div>
+      <p>{h.asunto}</p><p className="text-xs text-slate-500">{new Date(h.creado_at).toLocaleString('es-MX')} · {h.enviado_por||'Usuario registrado'} · {h.diseno?.nombre||'Reporte'} · {(h.diseno?.formato||'pdf').toUpperCase()}</p>
+      <p className="text-xs break-all text-slate-500">REP-{h.id}</p>
+      <Boton variante="secundario" disabled={ocupado} onClick={()=>void ejecutar(async()=>{abrirBlob(await descargar(base+'/historico/'+h.id),'REP-'+h.id+'.'+(h.diseno?.formato||'pdf'))})}>Descargar archivo exacto</Boton>
+    </div>)}
+  </section>
+  if(soloHistorial)return <div className="space-y-3">{aviso&&<Aviso>{aviso}</Aviso>}{historial}</div>
+  return <section className="space-y-5">
+    <div><h4 className="text-lg font-semibold">Diseñador de reportes</h4><p className="text-sm text-slate-500">Crea entregables a partir del formulario original. Los datos de identificación del servicio siempre se incluyen.</p></div>
     {aviso&&<Aviso>{aviso}</Aviso>}
-    <label className="block text-sm">Diseños guardados<select className="block w-full rounded border p-2" defaultValue="" onChange={e=>{const p=datos?.plantillas.find(x=>x.id===e.target.value);if(p){setNombre(p.nombre);setSeleccion(p.campos.filter(k=>disponibles.has(k)));setConfirmar(false)}}}><option value="">Seleccionar diseño</option>{datos?.plantillas.map(p=><option key={p.id} value={p.id}>{p.nombre}</option>)}</select></label>
-    <Campo etiqueta="Nombre / versión" value={nombre} onChange={e=>setNombre(e.target.value)} />
-    <div className="flex gap-2"><Boton variante="secundario" onClick={()=>{setSeleccion(campos.map(c=>c.clave));setConfirmar(false)}}>Todos</Boton><Boton variante="secundario" onClick={()=>{setSeleccion([]);setConfirmar(false)}}>Ninguno</Boton></div>
-    {detalle.secciones.map((s,i)=><div key={i}><p className="text-sm font-semibold">{s.titulo}</p>{s.campos.map(c=><label key={c.clave} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={seleccion.includes(c.clave)} onChange={e=>{setSeleccion(prev=>e.target.checked?[...prev,c.clave]:prev.filter(k=>k!==c.clave));setConfirmar(false)}}/>{c.etiqueta}</label>)}</div>)}
-    <div className="flex flex-wrap gap-2">
-      <Boton disabled={ocupado||!seleccion.length||!nombre.trim()} onClick={()=>void ejecutar(async()=>{await api(base+'/diseno',{metodo:'POST',cuerpo:diseno});await cargar();setAviso('Diseño guardado')})}>Guardar diseño</Boton>
-      <Boton variante="secundario" disabled={!seleccion.length} onClick={()=>setVista(v=>!v)}>Vista previa</Boton>
-      <Boton variante="secundario" disabled={ocupado||!seleccion.length||!nombre.trim()} onClick={()=>void ejecutar(async()=>{abrirBlob(await descargar(base+'/pdf',undefined,{metodo:'POST',cuerpo:diseno}),'reporte-'+detalle.id+'.pdf')})}>PDF personalizado</Boton>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="space-y-3 rounded-xl border p-4">
+        <h5 className="font-semibold">1. Diseño y versión</h5>
+        <label className="block text-sm">Diseños guardados<select className="mt-1 block w-full rounded-lg border p-2" value={plantilla} onChange={e=>{const p=datos?.plantillas.find(x=>x.id===e.target.value);if(p)aplicar(p);else{setPlantilla('');setFaltantes(0)}}}><option value="">Nuevo diseño</option>{datos?.plantillas.map(p=><option key={p.id} value={p.id}>{p.nombre} · V{p.version}</option>)}</select></label>
+        {faltantes>0&&<Aviso>{faltantes} campos de este diseño no existen en la captura actual. Revisa la selección; la versión anterior permanece guardada.</Aviso>}
+        <Campo etiqueta="Nombre del diseño" value={nombre} onChange={e=>setNombre(e.target.value)} />
+        <Campo etiqueta="Título del reporte" value={titulo} onChange={e=>setTitulo(e.target.value)} />
+        <label className="flex items-center justify-between gap-2 text-sm">Color institucional<input type="color" value={color} onChange={e=>setColor(e.target.value)} /></label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={portada} onChange={e=>setPortada(e.target.checked)}/> Portada separada en PDF</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={evidencias} onChange={e=>setEvidencias(e.target.checked)}/> Incluir fotografías y firmas de campos seleccionados</label>
+        <Boton disabled={ocupado||!listo} onClick={()=>void ejecutar(async()=>{const r=await api<{id:string;version:number}>(base+'/diseno',{metodo:'POST',cuerpo:diseno});await cargar();setPlantilla(r.id);setFaltantes(0);setAviso('Guardado como V'+r.version)})}>Guardar nueva versión</Boton>
+      </div>
+      <div className="space-y-3 rounded-xl border p-4">
+        <h5 className="font-semibold">2. Campos y orden</h5>
+        <div className="flex flex-wrap gap-2"><Boton variante="secundario" onClick={()=>setSeleccion(campos.map(c=>c.clave))}>Todos</Boton><Boton variante="secundario" onClick={()=>setSeleccion([])}>Ninguno</Boton><span className="self-center text-xs text-slate-500">{seleccion.length} seleccionados</span></div>
+        <div className="max-h-72 overflow-auto space-y-3">{detalle.secciones.map((s,i)=><div key={i}><p className="text-sm font-semibold">{s.titulo}</p>{s.campos.map(c=><label key={c.clave} className="flex items-center gap-2 py-1.5 text-sm"><input type="checkbox" checked={seleccion.includes(c.clave)} onChange={e=>setSeleccion(prev=>e.target.checked?[...prev,c.clave]:prev.filter(k=>k!==c.clave))}/>{c.etiqueta}</label>)}</div>)}</div>
+        {elegidos.length>0&&<div className="max-h-52 overflow-auto border-t pt-2">{elegidos.map((c,i)=><div key={c.clave} className="flex items-center gap-2 border-b py-1 text-xs"><span className="min-w-0 flex-1 break-words">{i+1}. {c.etiqueta}</span><button type="button" aria-label={'Subir '+c.etiqueta} disabled={i===0} className="rounded border px-3 py-2 disabled:opacity-30" onClick={()=>mover(i,-1)}>↑</button><button type="button" aria-label={'Bajar '+c.etiqueta} disabled={i===elegidos.length-1} className="rounded border px-3 py-2 disabled:opacity-30" onClick={()=>mover(i,1)}>↓</button></div>)}</div>}
+      </div>
     </div>
-    {vista&&<div className="rounded border p-3">{campos.filter(c=>seleccion.includes(c.clave)).map(c=><div key={c.clave} className="py-1 text-sm"><b>{c.etiqueta}</b><p className="whitespace-pre-wrap break-words">{c.valor}</p></div>)}</div>}
-    <h4 className="font-semibold">Enviar PDF</h4>
-    <Campo etiqueta="Correos separados por coma" value={destino} onChange={e=>{setDestino(e.target.value);setConfirmar(false)}} />
-    <div className="flex flex-wrap gap-1">{datos?.sugerencias.map(s=><button type="button" key={s} className="rounded border px-2 py-1 text-xs" onClick={()=>{setDestino(d=>[...new Set([...d.split(',').map(x=>x.trim()).filter(Boolean),s])].join(', '));setConfirmar(false)}}>{s}</button>)}</div>
-    <Campo etiqueta="Asunto" value={asunto} onChange={e=>{setAsunto(e.target.value);setConfirmar(false)}} />
-    <label className="block text-sm">Mensaje<textarea className="block w-full rounded border p-2" value={mensaje} onChange={e=>{setMensaje(e.target.value);setConfirmar(false)}} /></label>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmar} onChange={e=>setConfirmar(e.target.checked)}/> Revisé los campos seleccionados y destinatarios.</label>
-    <Boton disabled={ocupado||!confirmar||!seleccion.length||!destino.trim()||!nombre.trim()||!asunto.trim()} onClick={()=>void ejecutar(async()=>{const r=await api<{resultados:{destinatario:string;estado:string}[]}>(base+'/enviar',{metodo:'POST',cuerpo:{...diseno,destinatarios:destino.split(',').map(x=>x.trim()).filter(Boolean),asunto,mensaje}});setConfirmar(false);setAviso(r.resultados.map(x=>x.destinatario+': '+(x.estado==='enviada'?'aceptado por servidor':'fallido')).join(' · '));await cargar()})}>Enviar correo</Boton>
-    <h4 className="font-semibold">Histórico de envíos</h4>
-    {datos?.historial.map(h=><p className="text-xs break-words" key={h.id}>{new Date(h.creado_at).toLocaleString('es-MX')} · {h.destinatario} · {h.asunto} · {h.estado} · REP-{h.id}</p>)}
+    <div className="rounded-xl border p-4 space-y-3">
+      <h5 className="font-semibold">3. Vista previa y documentos</h5>
+      <div className="flex flex-wrap gap-2"><Boton variante="secundario" disabled={!listo} onClick={()=>setVista(v=>!v)}>{vista?'Ocultar vista previa':'Vista previa'}</Boton>{FORMATOS.map(f=><Boton key={f.id} variante="secundario" disabled={ocupado||!listo} onClick={()=>void descargarFormato(f.id)}>Descargar {f.nombre}</Boton>)}</div>
+      {vista&&<div className="mx-auto max-w-2xl rounded-lg border bg-white text-slate-900 p-4 sm:p-6 shadow-sm"><div className="border-b-4 pb-3" style={{borderColor:color}}><p className="font-bold tracking-widest" style={{color}}>ACMA</p><h3 className="text-xl font-bold">{titulo}</h3><p className="text-xs text-slate-500 break-all">{detalle.id}</p></div>{elegidos.map(c=><div key={c.clave} className="border-b py-2 text-sm"><b style={{color}}>{c.etiqueta}</b><p className="whitespace-pre-wrap break-words">{c.valor}</p></div>)}<p className="mt-3 text-xs text-slate-500">Vista de campos. Descarga el formato elegido para revisar la maquetación y evidencias reales.</p></div>}
+    </div>
+    <div className="rounded-xl border p-4 space-y-3">
+      <h5 className="font-semibold">4. Enviar reporte por correo</h5>
+      <div className="flex flex-wrap gap-4">{FORMATOS.map(f=><label className="flex items-center gap-2 text-sm" key={f.id}><input type="checkbox" checked={formatos.includes(f.id)} onChange={e=>setFormatos(prev=>e.target.checked?[...prev,f.id]:prev.filter(x=>x!==f.id))}/>{f.nombre}</label>)}</div>
+      <Campo etiqueta="Correos destinatarios (separados por coma)" value={destino} onChange={e=>setDestino(e.target.value)} />
+      <div className="flex flex-wrap gap-1">{datos?.sugerencias.map(s=><button type="button" key={s} className="rounded-full border px-3 py-2 text-xs break-all" onClick={()=>setDestino(d=>[...new Set([...d.split(',').map(x=>x.trim()).filter(Boolean),s])].join(', '))}>{s}</button>)}</div>
+      <Campo etiqueta="Asunto" value={asunto} onChange={e=>setAsunto(e.target.value)} />
+      <label className="block text-sm">Mensaje<textarea className="mt-1 block w-full rounded-lg border p-2" rows={3} value={mensaje} onChange={e=>setMensaje(e.target.value)} /></label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmar} onChange={e=>setConfirmar(e.target.checked)}/> Revisé los campos, archivos y destinatarios.</label>
+      <Boton disabled={ocupado||!confirmar||!listo||!formatos.length||!destino.trim()||!asunto.trim()} onClick={()=>void ejecutar(async()=>{const r=await api<{resultados:{destinatario:string;estado:string}[]}>(base+'/enviar',{metodo:'POST',cuerpo:{...diseno,formatos,destinatarios:destino.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean),asunto,mensaje}});setConfirmar(false);setAviso(r.resultados.map(x=>x.destinatario+': '+(x.estado==='enviada'?'aceptado por servidor':'fallido')).join(' · '));await cargar()})}>{ocupado?'Procesando…':'Enviar reporte'}</Boton>
+      <p className="text-xs text-slate-500">Se envía un correo individual a cada destinatario, con los formatos marcados. Se guarda cada archivo exacto en el histórico y se programa su respaldo.</p>
+    </div>
+    {historial}
   </section>
 }
