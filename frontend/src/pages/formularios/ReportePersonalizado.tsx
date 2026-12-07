@@ -48,6 +48,11 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
     setSeleccion(p.campos.filter(k=>disponibles.has(k)));setFaltantes(p.campos.filter(k=>!disponibles.has(k)).length)
   }
   useEffect(()=>{if(plantillaInicial){aplicar(plantillaInicial);setVista(true)}},[plantillaInicial?.id,detalle.id])
+  useEffect(()=>{
+    if(modo==='usar'&&!plantillaInicial&&datos?.plantillas.length&&!plantilla){
+      aplicar(datos.plantillas[0]!)
+    }
+  },[datos,modo,plantillaInicial?.id])
   const compatible=editar||faltantes===0
   function mover(i:number,d:number){
     setSeleccion(prev=>{const arr=[...prev],j=i+d;if(j<0||j>=arr.length)return prev;[arr[i],arr[j]]=[arr[j]!,arr[i]!];return arr})
@@ -57,12 +62,10 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
     <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">Histórico de envíos</h4><Boton variante="secundario" disabled={ocupado} onClick={()=>void ejecutar(cargar)}>Actualizar</Boton></div>
     {datos&&!datos.historial.length&&<p className="text-sm text-slate-500">Todavía no hay reportes enviados para esta referencia.</p>}
     {!datos&&!aviso&&<p role="status" className="text-sm text-slate-500">Cargando envíos…</p>}
-    {datos?.historial.map(h=><div className="rounded-xl border p-3 text-sm space-y-1" key={h.id}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><b className="break-all">{h.destinatario}</b><span className="rounded-full bg-slate-100 px-2 py-1 text-xs">{h.estado==='enviada'?'Aceptado por servidor':h.estado}</span></div>
-      <p>{h.asunto}</p><p className="text-xs text-slate-500">{new Date(h.creado_at).toLocaleString('es-MX')} · {h.enviado_por||'Usuario registrado'} · {h.diseno?.nombre||'Reporte'} · {(h.diseno?.formato||'pdf').toUpperCase()}</p>
-      <p className="text-xs break-all text-slate-500">REP-{h.id}</p>
-      <Boton variante="secundario" disabled={ocupado} onClick={()=>void ejecutar(async()=>{abrirBlob(await descargar(base+'/historico/'+h.id),'REP-'+h.id+'.'+(h.diseno?.formato||'pdf'))})}>Descargar archivo exacto</Boton>
-    </div>)}
+    {!!datos?.historial.length&&<div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[740px] text-left text-sm"><thead className="bg-slate-700 text-white"><tr>{['Referencia','Destinatario','Asunto / diseño','Estado','Fecha de envío','Remitente','Archivo'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody className="divide-y">{datos.historial.map(h=><tr key={h.id} className="odd:bg-white even:bg-slate-50">
+      <td className="max-w-40 break-all p-3 align-top">REP-{h.id}</td><td className="max-w-48 break-all p-3 align-top">{h.destinatario}</td><td className="p-3 align-top">{h.asunto}<p className="text-xs text-slate-500">{h.diseno?.nombre||'Reporte'} · {(h.diseno?.formato||'pdf').toUpperCase()}</p></td>
+      <td className="p-3 align-top">{h.estado==='enviada'?'Aceptado por servidor':h.estado}</td><td className="p-3 align-top">{new Date(h.creado_at).toLocaleString('es-MX',{timeZone:'America/Monterrey'})}</td><td className="p-3 align-top">{h.enviado_por||'Usuario registrado'}</td>
+      <td className="p-3 align-top"><Boton variante="secundario" disabled={ocupado} onClick={()=>void ejecutar(async()=>{abrirBlob(await descargar(base+'/historico/'+h.id),'REP-'+h.id+'.'+(h.diseno?.formato||'pdf'))})}>Descargar</Boton></td></tr>)}</tbody></table></div>}
   </section>
   if(soloHistorial)return <div className="space-y-3">{aviso&&<Aviso>{aviso}</Aviso>}{historial}</div>
   return <section className="space-y-5">
