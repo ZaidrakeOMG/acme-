@@ -40,7 +40,8 @@ def _enviar(token, titulo, cuerpo, datos):
         messaging.send(messaging.Message(token=token,
             notification=messaging.Notification(title=asunto, body=mensaje),
             data={k:str(datos[k]) for k in ("folio_id", "evento") if datos.get(k) is not None},
-            android=messaging.AndroidConfig(priority="high", ttl=timedelta(minutes=30))), app=app)
+            android=messaging.AndroidConfig(priority="high", ttl=timedelta(hours=6),
+                notification=messaging.AndroidNotification(sound="default", priority="high", visibility="private"))), app=app)
         return "ok"
     except messaging.UnregisteredError:
         return "invalido"

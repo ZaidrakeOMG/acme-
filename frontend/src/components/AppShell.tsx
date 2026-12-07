@@ -1,5 +1,5 @@
 import { AvatarPerfil } from './FotoPerfil'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
 import { useAuth } from '../contexts/AuthContext'
@@ -31,6 +31,7 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
   indicadores: IndicadoresTestBot
   mostrarEstados: boolean
 }) {
+  const navId = useId()
   const [busqueda, setBusqueda] = useState('')
   const [gruposAbiertos, setGruposAbiertos] = useState<GrupoModulo[]>(['Operación'])
   const texto = busqueda.trim().toLocaleLowerCase('es-MX')
@@ -40,11 +41,11 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
       const ruta = m.ruta.split('?')[0]
       return ruta === rutaActual || rutaActual.startsWith(ruta + '/')
     })?.grupo
-    if (grupo) setGruposAbiertos(prev => prev.includes(grupo) ? prev : [...prev, grupo])
+    if (grupo) setGruposAbiertos([grupo])
   }, [rutaActual, modulos])
 
   const alternarGrupo = (grupo: GrupoModulo) =>
-    setGruposAbiertos(prev => prev.includes(grupo) ? prev.filter(g => g !== grupo) : [...prev, grupo])
+    setGruposAbiertos(prev => prev.includes(grupo) ? [] : [grupo])
 
   const filtrados = texto
     ? modulos.filter(m => `${m.nombre} ${m.descripcion} ${m.grupo}`.toLocaleLowerCase('es-MX').includes(texto))
@@ -94,9 +95,9 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
           const delGrupo = filtrados.filter(m => m.grupo === grupo)
           if (!delGrupo.length) return null
           const abierto = Boolean(texto) || gruposAbiertos.includes(grupo)
-          const id = `acma-seccion-${GRUPOS.indexOf(grupo)}`
+          const id = `${navId}-seccion-${GRUPOS.indexOf(grupo)}`
           return (
-            <div key={grupo} className="pt-3">
+            <div key={grupo} className="pt-2">
               <button
                 type="button"
                 onClick={() => alternarGrupo(grupo)}
@@ -113,7 +114,7 @@ function Navegacion({ modulos, alNavegar, rutaActual, indicadores, mostrarEstado
                   {delGrupo.map(m => (
                     <NavLink key={m.id} to={m.ruta} aria-label={m.nombre} className={estiloEnlace} onClick={alNavegar}>
                       <span className="acma-nav-icono"><IconoAcma nombre={m.id} /></span>
-                      <span className="min-w-0 flex-1 truncate">{m.nombre}</span>
+                      <span className="min-w-0 flex-1 whitespace-normal leading-snug">{m.nombre}</span>
                       {mostrarEstados && (
                         <IndicadorEstadoTestBot compacto
                           estado={m.id === 'formularios' ? indicadores.formularios : indicadores.modulos[m.id]} />
@@ -241,14 +242,14 @@ function AppShellContenido() {
           className="fixed inset-0 z-40 bg-[#08162b]/70 backdrop-blur-[3px] lg:hidden" />
       )}
       <div className={'relative h-0 w-0 shrink-0 lg:sticky lg:top-0 lg:z-40 lg:h-[100dvh] lg:self-start lg:transition-[width] lg:duration-200 ' +
-        (menuFijado ? 'lg:w-[17.5rem]' : 'lg:w-[4.75rem]')}>
+        (menuFijado ? 'lg:w-[18.5rem]' : 'lg:w-[4.75rem]')}>
       <aside
         id="acma-menu"
         aria-label="Navegación principal"
         aria-hidden={anchoMovil && !menuAbierto}
         inert={anchoMovil && !menuAbierto}
-        className={'acma-sidebar fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[min(19rem,88vw)] flex-col overflow-hidden px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl transition-[transform,width] duration-200 ease-out lg:absolute lg:inset-y-0 lg:left-0 lg:z-40 lg:h-full lg:translate-x-0 ' +
-          (menuVisibleEscritorio ? 'lg:w-[17.5rem] ' : 'lg:w-[4.75rem] ') +
+        className={'acma-sidebar fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[min(21rem,90vw)] flex-col overflow-hidden px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl transition-[transform,width] duration-200 ease-out lg:absolute lg:inset-y-0 lg:left-0 lg:z-40 lg:h-full lg:translate-x-0 ' +
+          (menuVisibleEscritorio ? 'lg:w-[18.5rem] ' : 'lg:w-[4.75rem] ') +
           (menuFijado ? 'lg:shadow-none ' : 'lg:shadow-xl ') +
           (menuAbierto ? 'translate-x-0' : '-translate-x-full')}
       >
@@ -311,11 +312,11 @@ function AppShellContenido() {
               <IconoAcma nombre="inicio" />
             </NavLink>
             {modulos.filter(m => ['folios', 'operaciones', 'inventario', 'notificaciones'].includes(m.id)).map(m => (
-              <button type="button" key={m.id} aria-label={'Abrir ' + m.nombre}
-                title={m.nombre} onClick={() => setMenuDesplegado(true)}
+              <NavLink to={m.ruta} key={m.id} aria-label={m.nombre}
+                title={m.nombre} onClick={volverAlInicio}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20">
                 <IconoAcma nombre={m.id} />
-              </button>
+              </NavLink>
             ))}
           </nav>
         )}

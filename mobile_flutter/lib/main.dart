@@ -19,8 +19,17 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'configuracion_acma.dart';
 import 'firebase_options.dart';
 
+@pragma('vm:entry-point')
+Future<void> _acmaBackgroundMessage(RemoteMessage message) async {
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Android presenta las notificaciones de FCM sin duplicarlas.
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid && DefaultFirebaseOptions.configurado) {
+    FirebaseMessaging.onBackgroundMessage(_acmaBackgroundMessage);
+  }
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Color(0xFF680E21),
     statusBarIconBrightness: Brightness.light,
@@ -191,7 +200,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
         'window.__acmaGpsNativoDisponible = true;'
-        'window.__acmaAppVersion = "0.1.12";',
+        'window.__acmaAppVersion = "0.1.13";',
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
