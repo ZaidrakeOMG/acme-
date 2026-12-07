@@ -1,6 +1,6 @@
 """Histórico de entregas vinculadas a folios; referencias y tiempos reales."""
 from datetime import datetime, time, timedelta
-from sqlalchemy import select, or_, and_, func, cast, String, text
+from sqlalchemy import select, or_, and_, func, cast, String, text, bindparam
 from sqlalchemy.orm import aliased
 from core.errors import no_encontrado
 from models.formularios import Formulario, FormularioRespuesta as R, FormularioVersion, FormularioEvidencia
@@ -13,21 +13,39 @@ from services.formularios import bitacoras, cancelaciones, reportes
 def condicion_folio():
     return and_(Folio.tenant_id==R.tenant_id,Folio.prestador_id==R.prestador_id,
         or_(and_(R.origen.in_(["folio_atencion","folio_captura"]),Folio.id==R.referencia_id),
-            select(FolioFormularioAtencion.id).where(FolioFormularioAtencion.respuesta_id==R.id,FolioFormularioAtencion.folio_id==Folio.id).exists(),
-            select(FolioFormularioCaptura.id).where(FolioFormularioCaptura.respuesta_id==R.id,FolioFormularioCaptura.folio_id==Folio.id).exists()))
+            select(FolioFormularioAtencion.id).where(FolioFormularioAtencion.respuesta_id==R.id,FolioFormularioAtencion.folio_id==Folio.id).correlate(R,Folio).exists(),
+            select(FolioFormularioCaptura.id).where(FolioFormularioCaptura.respuesta_id==R.id,FolioFormularioCaptura.folio_id==Folio.id).correlate(R,Folio).exists()))
 
 async def fuentes(db,actor):
     # Un ejemplo por cliente, prestador y formulario; no descarga evidencias.
-    q=(bitacoras.consulta(actor).join(Folio,condicion_folio())
-       .join(Tenant,Tenant.id==R.tenant_id).join(Prestador,Prestador.id==R.prestador_id).join(FormularioVersion,FormularioVersion.id==R.version_id)
+    q=(bitacoras.consulta(actor).join_from(R,Folio,condicion_folio())
+       .join_from(R,Tenant,Tenant.id==R.tenant_id).join_from(R,Prestador,Prestador.id==R.prestador_id).join_from(R,FormularioVersion,FormularioVersion.id==R.version_id)
        .with_only_columns(R.formulario_id,R.tenant_id,R.prestador_id,R.id,Formulario.nombre,Tenant.razon_social,Prestador.razon_social,FormularioVersion.esquema_json,maintain_column_froms=True)
        .distinct(R.formulario_id,R.tenant_id,R.prestador_id)
        .order_by(R.formulario_id,R.tenant_id,R.prestador_id,R.enviado_at.desc(),R.id.desc()).limit(200))
     filas=(await db.execute(q)).all()
+    # Consulta por lote: conserva el alcance y el límite por origen sin N+1.
+    if not filas:
+        return []
+    params={}
+    scopes=[]
+    for i,(fid,tid,pid,*_) in enumerate(filas):
+        scopes.append(f"({i},CAST(:f{i} AS uuid),CAST(:t{i} AS uuid),CAST(:p{i} AS uuid))")
+        params.update({f"f{i}":fid,f"t{i}":tid,f"p{i}":pid})
+    sql="""SELECT s.idx,p.id,p.nombre,p.campos,p.creado_at
+        FROM (VALUES """+",".join(scopes)+""") AS s(idx,fid,tid,pid)
+        CROSS JOIN LATERAL (
+            SELECT id,nombre,campos,creado_at FROM bitacora_diseno_reporte
+            WHERE formulario_id=s.fid AND tenant_id IS NOT DISTINCT FROM s.tid
+              AND prestador_id IS NOT DISTINCT FROM s.pid
+            ORDER BY creado_at DESC,id DESC LIMIT 100
+        ) p ORDER BY s.idx,p.creado_at DESC,p.id DESC"""
+    por_origen={}
+    for p in (await db.execute(text(sql),params)).mappings().all():
+        por_origen.setdefault(p["idx"],[]).append({k:v for k,v in p.items() if k!="idx"})
     salida=[]
-    for fid,tid,pid,rid,nombre,cliente,prestador,esquema in filas:
-        ps=(await db.execute(text("SELECT id,nombre,campos,creado_at FROM bitacora_diseno_reporte WHERE "+reportes.FILTRO+" ORDER BY creado_at DESC LIMIT 100"),
-            {"fid":fid,"tenant":tid,"prestador":pid})).mappings().all()
+    for i,(fid,tid,pid,rid,nombre,cliente,prestador,esquema) in enumerate(filas):
+        ps=por_origen.get(i,[])
         etiquetas={c["clave"]:c["etiqueta"] for s in esquema.get("secciones",[]) for c in s.get("campos",[])}
         plantillas=[]
         for p in ps:
@@ -39,8 +57,8 @@ async def fuentes(db,actor):
 
 async def listar(db,actor,buscar,desde,hasta,pagina,limite,plantilla_id=None):
     asignado=aliased(Usuario)
-    q=bitacoras.consulta(actor).join(Folio,condicion_folio()).join(FormularioVersion,FormularioVersion.id==R.version_id).outerjoin(asignado,asignado.id==Folio.tecnico_id)
-    q=q.add_columns(Folio,FormularioVersion.numero_version,asignado.nombre,FormularioVersion.esquema_json,Tenant.razon_social).join(Tenant,Tenant.id==R.tenant_id)
+    q=bitacoras.consulta(actor).join_from(R,Folio,condicion_folio()).join_from(R,FormularioVersion,FormularioVersion.id==R.version_id).outerjoin_from(Folio,asignado,asignado.id==Folio.tecnico_id)
+    q=q.add_columns(Folio,FormularioVersion.numero_version,asignado.nombre,FormularioVersion.esquema_json,Tenant.razon_social).join_from(R,Tenant,Tenant.id==R.tenant_id)
     plantilla=None
     if plantilla_id:
         p=(await db.execute(text('SELECT id,nombre,campos,formulario_id,tenant_id,prestador_id FROM bitacora_diseno_reporte WHERE id=:id'),{'id':plantilla_id})).mappings().one_or_none()
@@ -61,6 +79,13 @@ async def listar(db,actor,buscar,desde,hasta,pagina,limite,plantilla_id=None):
         ev=await db.execute(select(FormularioEvidencia.respuesta_id,FormularioEvidencia.campo_clave,func.count()).where(FormularioEvidencia.respuesta_id.in_([x[0].id for x in filas]),FormularioEvidencia.campo_clave.in_(plantilla['campos'])).group_by(FormularioEvidencia.respuesta_id,FormularioEvidencia.campo_clave))
         for rid,clave,n in ev:
             evidencias.setdefault(rid,{})[clave]=n
+    estados={}
+    if filas:
+        consulta_estados=text("""SELECT DISTINCT ON (respuesta_id) respuesta_id,estado
+            FROM formulario_cancelaciones
+            WHERE respuesta_id IN :ids AND estado IN ('pendiente','aprobada')
+            ORDER BY respuesta_id,solicitado_at DESC,id DESC""").bindparams(bindparam("ids",expanding=True))
+        estados={rid:estado for rid,estado in (await db.execute(consulta_estados,{"ids":list({x[0].id for x in filas})})).all()}
     for row in filas:
         r,_,_,_,_,folio,version,asignatario,esquema,cliente=row
         valores={}
@@ -75,16 +100,15 @@ async def listar(db,actor,buscar,desde,hasta,pagina,limite,plantilla_id=None):
                 else:
                     valor=bitacoras.texto(r.respuestas_json.get(clave),campos.get(clave))
                     valores[clave]=(valor if valor!='Sin respuesta' else '')+(' · ' if valor!='Sin respuesta' and n else '')+(f'{n} evidencia(s)' if n else '') or 'Sin respuesta'
-        c=await cancelaciones.estado_respuesta(db,r.id)
         salida.append({**bitacoras.ficha(row[:5]),"folio":folio.numero_folio,"folio_id":str(folio.id),
             "version":version,"asignatario":asignatario or "", "estado_folio":folio.estado.value,"cliente":cliente,"valores":valores,"faltantes":faltantes,
-            "estado_envio":c["estado"] if c else "completado",
+            "estado_envio":estados.get(r.id,"completado"),
             "recibido_at":r.updated_at.isoformat() if r.updated_at else None,
             "iniciado_at":r.iniciado_at.isoformat()})
     return {"filas":salida,"total":total,"pagina":pagina,"limite":limite,"plantilla_id":str(plantilla_id) if plantilla_id else None}
 
 async def exigir(db,actor,rid):
-    q=bitacoras.consulta(actor).join(Folio,condicion_folio()).where(R.id==rid).add_columns(Folio)
+    q=bitacoras.consulta(actor).join_from(R,Folio,condicion_folio()).where(R.id==rid).add_columns(Folio)
     row=(await db.execute(q.limit(1))).first()
     if row is None: raise no_encontrado("Bitácora de folio")
     return row[0],row[-1]
