@@ -1,5 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MODULOS, modulosDe } from '../src/config/modulos'
 import type { PerfilConTema, Rol } from '../src/types/api'
 import { perfil, renderApp, simularApi, TOKENS } from './utilidades'
@@ -21,8 +21,27 @@ describe('RoleHub', () => {
     expect(portada).not.toHaveAttribute('data-interaccion')
     expect(screen.queryByRole('button', { name: 'Activar animación' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pausar animación' })).not.toBeInTheDocument()
+    const svg = portada.querySelector('svg.acma-red-interactiva')!
+    // jsdom no implementa la geometría SVG; simular una transformación identidad.
+    Object.defineProperty(svg, 'getScreenCTM', { configurable: true, value: () => ({ inverse: () => ({}) }) })
+    Object.defineProperty(svg, 'createSVGPoint', { configurable: true, value: () => ({
+      x: 0, y: 0, matrixTransform() { return { x: this.x, y: this.y } },
+    }) })
+    let pintar: FrameRequestCallback | undefined
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { pintar = cb; return 1 })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+    const nodo = svg.querySelector('[data-nodo]')!
+    const inicial = nodo.getAttribute('r')
+    const evento = new Event('pointermove', { bubbles: true })
+    Object.defineProperties(evento, { clientX: { value: 30 }, clientY: { value: 60 } })
+    portada.dispatchEvent(evento)
+    expect(pintar).toBeDefined()
+    pintar?.(0)
+    expect(portada).toHaveAttribute('data-interaccion', 'activa')
+    expect(Number(nodo.getAttribute('r'))).toBeGreaterThan(Number(inicial))
     fireEvent.pointerLeave(portada)
     expect(portada).not.toHaveAttribute('data-interaccion')
+    expect(nodo).toHaveAttribute('r', inicial)
   })
 
   it('superadmin ve los 27 módulos de Fase 1 y todos son enlaces construidos', async () => {
