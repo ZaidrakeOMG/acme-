@@ -585,3 +585,23 @@ html[data-acma-tema="oscuro"] .acma-hub-tab[aria-pressed=true] { color: #ffb2c5;
 @media (prefers-reduced-motion: reduce) {
   .acma-nav-icono { transition: none; transform: none !important; }
 }
+
+
+/* Red reactiva: sin temporizadores, sin animación continua, mismo comportamiento
+   en navegador y Flutter WebView. El puntero nunca intercepta controles. */
+.acma-red-interactiva { position: absolute; inset: 0; width: 100%; height: 100%; color: #fff2f5; pointer-events: none; z-index: 0; }
+.acma-red-panel { width: 100%; }
+.acma-hub-sombra { z-index: 1; background: linear-gradient(90deg,#9b142e 0%,rgb(155 20 46 / 86%) 31%,rgb(155 20 46 / 12%) 72%); }
+.acma-hub-portada[data-interaccion="activa"] .acma-hub-sombra { background: linear-gradient(90deg,rgb(155 20 46 / 90%) 0%,rgb(155 20 46 / 68%) 32%,rgb(155 20 46 / 5%) 72%); }
+.acma-red-luz { opacity: 0; transition: opacity .15s; }
+.acma-superficie-interactiva[data-interaccion="activa"] .acma-red-luz { opacity: 1; }
+.acma-auth-aside .acma-red-interactiva { z-index: -1; }
+.acma-auth-aside::after { z-index: -1; background: linear-gradient(90deg,rgb(91 10 27 / 48%),transparent); }
+.acma-auth-movil { background: #9b142e; }
+.acma-auth-movil .acma-red-interactiva { z-index: -1; }
+.acma-encabezado-modulo { animation: none; }
+.acma-hub-modulo:active, .acma-hub-modulo:focus-visible { background: #fff0f3; box-shadow: inset 3px 0 #b21935; }
+.acma-hub-modulo:active .acma-hub-icono { background: #b21935; color: white; }
+.acma-hub-modulo:focus-visible .acma-hub-flecha { color: #ac1833; }
+html[data-acma-tema="oscuro"] .acma-hub-modulo:is(:active,:focus-visible) { background: #382832; }
+@media (prefers-reduced-motion: reduce) { .acma-red-luz { transition: none; } }

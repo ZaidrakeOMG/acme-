@@ -14,17 +14,15 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 }
 
 describe('RoleHub', () => {
-  it('permite activar la animación incluso con una preferencia previa de pausa y la conserva', async () => {
-    localStorage.setItem('acma.movimiento.v1', 'off')
+  it('la portada reactiva no exige activar animaciones ni ejecuta un bucle autónomo', async () => {
     await entrarComo('superadmin')
-    const activar = await screen.findByRole('button', { name: 'Activar animación' })
-    expect(activar.closest('section')).toHaveClass('acma-hub-pausado')
-    fireEvent.click(activar)
-    const pausar = screen.getByRole('button', { name: 'Pausar animación' })
-    expect(pausar.closest('section')).toHaveClass('acma-hub-moviendo')
-    expect(localStorage.getItem('acma.movimiento.v1')).toBe('on')
-    fireEvent.click(pausar)
-    expect(localStorage.getItem('acma.movimiento.v1')).toBe('off')
+    const portada = await screen.findByTestId('portada-interactiva')
+    expect(portada.querySelector('svg.acma-red-interactiva')).toBeInTheDocument()
+    expect(portada).not.toHaveAttribute('data-interaccion')
+    expect(screen.queryByRole('button', { name: 'Activar animación' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pausar animación' })).not.toBeInTheDocument()
+    fireEvent.pointerLeave(portada)
+    expect(portada).not.toHaveAttribute('data-interaccion')
   })
 
   it('superadmin ve los 27 módulos de Fase 1 y todos son enlaces construidos', async () => {

@@ -8,15 +8,15 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
   return (
     <div className="acma-auth relative flex min-h-dvh items-center justify-center bg-[#eef0f3] px-4 py-7 sm:px-6 lg:px-12">
       <div className="acma-auth-marco relative grid w-full max-w-5xl overflow-hidden rounded-xl border border-slate-200 bg-white lg:min-h-[620px] lg:grid-cols-[.95fr_1fr]">
-        <aside className="acma-auth-aside relative hidden flex-col justify-between overflow-hidden bg-[#252832] p-10 text-white lg:flex">
-          <Particulas />
+        <aside className="acma-auth-aside acma-superficie-interactiva relative hidden flex-col justify-between overflow-hidden bg-[#252832] p-10 text-white lg:flex">
+          <Particulas variante="acceso" />
           <div className="relative flex items-center gap-3">
             <span className="grid h-14 w-14 place-items-center rounded-2xl border border-white/20 bg-white/10">
               <img src="/icono.svg" alt="" className="h-10 w-10 object-contain" />
             </span>
             <div>
               <p className="text-2xl font-extrabold tracking-[.15em]">ACMA</p>
-              <p className="text-xs font-semibold uppercase tracking-[.12em] text-blue-100/60">Gestión empresarial</p>
+              <p className="text-xs font-semibold uppercase tracking-[.12em] text-white/70">Gestión empresarial</p>
             </div>
           </div>
           <div className="relative space-y-5">
@@ -30,16 +30,17 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
               Folios, equipos, técnicos y documentación en una plataforma.
             </p>
           </div>
-          <p className="relative text-xs text-blue-100/55">ACMA · Plataforma de gestión de mantenimiento</p>
+          <p className="relative text-xs text-white/65">ACMA · Plataforma de gestión de mantenimiento</p>
         </aside>
         <div className="flex flex-col justify-center px-5 py-8 sm:px-10 sm:py-12 lg:px-12">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
+          <div className="acma-auth-movil acma-superficie-interactiva relative isolate overflow-hidden mb-8 flex items-center gap-3 rounded-lg p-4 lg:hidden">
+            <Particulas variante="acceso" />
             <span className="grid h-12 w-12 place-items-center rounded-[.9rem] bg-[#f9e9ed]">
               <img src="/icono.svg" alt="" className="h-9 w-9 object-contain" />
             </span>
             <div>
-              <p className="text-xl font-extrabold tracking-[.13em] text-[#96233f]">ACMA</p>
-              <p className="text-xs font-semibold text-slate-500">Gestión de mantenimiento</p>
+              <p className="text-xl font-extrabold tracking-[.13em] text-white">ACMA</p>
+              <p className="text-xs font-semibold text-white/90">Gestión de mantenimiento</p>
             </div>
           </div>
           <div className="mb-5 hidden items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500 lg:flex">
