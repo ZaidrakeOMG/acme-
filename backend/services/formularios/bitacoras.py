@@ -151,7 +151,7 @@ async def detalle(db, actor, rid: UUID, incluir_imagenes: bool = False):
                 imagen, nota, usado = miniatura(e, presupuesto)
                 presupuesto -= usado
                 n += bool(imagen)
-        adjuntos.setdefault(e.campo_clave, []).append({"nombre": e.nombre_original, "tipo": e.tipo.value,
+        adjuntos.setdefault(e.campo_clave, []).append({"id": str(e.id), "nombre": e.nombre_original, "tipo": e.tipo.value,
             "etiqueta": e.etiqueta or "", "imagen": imagen, "nota": nota})
     from services.formularios.cancelaciones import estado_respuesta
     c=await estado_respuesta(db,r.id)
@@ -180,9 +180,17 @@ def html_reporte(d):
         metadatos.append(("Cancelación", d["estado_cancelacion"]))
     if d.get("corrige"):
         metadatos.append(("Corrige referencia", d["corrige"]))
+    cfg=d.get("diseno", {})
+    if cfg.get("nombre"): metadatos.append(("Diseño",cfg["nombre"]))
     meta = "".join(f'<div class="meta"><div class="etiqueta">{e(k)}</div>{e(v)}</div>' for k,v in metadatos)
-    partes = ['<!doctype html><html lang="es"><head><meta charset="utf-8"><style>'+CSS+'</style></head><body>',
-              '<section class="portada"><div class="marca">ACMA MANTENIMIENTO</div><h1>Bitácora de servicio</h1><div class="sub">'+e(d["formulario"])+'</div>'+meta+'</section>',
+    import re
+    color=cfg.get("color", "#92203b")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}",color): color="#92203b"
+    css=CSS.replace("#92203b",color)
+    portada='portada' if cfg.get('portada',True) else 'meta'
+    titulo=e(cfg.get('titulo','Bitácora de servicio'))
+    partes = ['<!doctype html><html lang="es"><head><meta charset="utf-8"><style>'+css+'</style></head><body>',
+              '<section class="'+portada+'"><div class="marca">ACMA MANTENIMIENTO</div><h1>'+titulo+'</h1><div class="sub">'+e(d["formulario"])+'</div>'+meta+'</section>',
               '<div class="marca">ACMA</div><h2>Información del formulario</h2>']
     for s in d["secciones"]:
         partes.append(f'<h2>{e(s["titulo"])}</h2>')

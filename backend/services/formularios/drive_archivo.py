@@ -11,7 +11,7 @@ from core.config import config
 from models.formularios import FormularioRespuesta,FormularioEvidencia
 from models.usuarios import Usuario
 from services import google_drive as gsvc
-from services.formularios import bitacoras
+from services.formularios import bitacoras, formatos_reporte
 from services.almacenamiento import obtener_almacenamiento
 
 SISTEMA=SimpleNamespace(es_superadmin=True)
@@ -62,8 +62,9 @@ async def respaldar(db,g,root,tipo,uid):
         return
     folder=await g.carpeta("Reportes enviados","envios-"+str(rid),parent)
     sub=await g.carpeta("REP-"+str(uid)+" - "+gsvc.nombre_seguro(envio["destinatario"]),"envio-"+str(uid),folder["id"])
-    pdf=await run_in_threadpool(obtener_almacenamiento().leer,envio["archivo_key"])
-    await archivo(g,sub["id"],"REP-"+str(uid)+".pdf","reporte-"+str(uid),"application/pdf",pdf)
+    contenido=await run_in_threadpool(obtener_almacenamiento().leer,envio["archivo_key"])
+    formato=envio["diseno"].get("formato","pdf")
+    await archivo(g,sub["id"],"REP-"+str(uid)+"."+formato,"reporte-"+str(uid),formatos_reporte.MIMES[formato],contenido
     u=await db.get(Usuario,envio["actor_id"])
     data={"id":"REP-"+str(uid),"folio":d.get("folio"),"respuesta":str(rid),"tecnico":d["tecnico"],
           "enviado_por":u.nombre if u else str(envio["actor_id"]),"actor_id":str(envio["actor_id"]),
