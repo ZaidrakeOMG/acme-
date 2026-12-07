@@ -520,6 +520,20 @@ async def eliminar_evidencia(respuesta_id: UUID, evidencia_id: UUID, db: DB, act
     return Mensaje(mensaje="Evidencia eliminada")
 
 
+@router.get("/respuestas/{respuesta_id}/evidencias/{evidencia_id}/miniatura")
+async def miniatura_respuesta(respuesta_id: UUID, evidencia_id: UUID, db: DB, actor: ActorActual):
+    import base64
+    r = await svc.obtener_respuesta(db, actor, respuesta_id)
+    e = await db.get(FormularioEvidencia, evidencia_id)
+    if e is None or e.respuesta_id != r.id:
+        raise no_encontrado("Evidencia")
+    imagen, _, _ = await run_in_threadpool(bitacoras.miniatura, e, 8 * 1024 * 1024)
+    if not imagen:
+        raise no_encontrado("Vista previa")
+    return Response(base64.b64decode(imagen.split(",", 1)[1]), media_type="image/jpeg",
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
 @router.get("/respuestas/{respuesta_id}/evidencias/{evidencia_id}/archivo", summary="Descargar el archivo de una evidencia")
 async def descargar_evidencia(respuesta_id: UUID, evidencia_id: UUID, db: DB, actor: ActorActual, anotada: bool = False) -> Response:
     r = await svc.obtener_respuesta(db, actor, respuesta_id)
