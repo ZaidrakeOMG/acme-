@@ -25,7 +25,7 @@ from schemas.formularios import (
 )
 from services import auditoria
 from services.almacenamiento import obtener_almacenamiento
-from services.formularios import servicio as svc, bitacoras
+from services.formularios import servicio as svc, bitacoras, reportes
 
 router = APIRouter(prefix="/api/formularios", tags=["Formularios"], responses=RESPUESTAS_ERROR)
 
@@ -84,6 +84,23 @@ async def pdf_bitacora(rid: UUID, db: DB, actor: Actor = Depends(LECTURA_BITACOR
     return Response(archivo, media_type="application/pdf", headers={
         "Content-Disposition": f'attachment; filename="bitacora-{rid}.pdf"',
         "Cache-Control": "private, no-store"})
+
+@router.get("/bitacoras/{rid}/reportes")
+async def opciones_reporte(rid: UUID, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    return await reportes.opciones(db,actor,rid)
+
+@router.post("/bitacoras/{rid}/reportes/diseno")
+async def guardar_diseno(rid: UUID, datos: reportes.Diseno, request: Request, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    return await reportes.guardar(db,actor,rid,datos,request)
+
+@router.post("/bitacoras/{rid}/reportes/pdf")
+async def pdf_personalizado(rid: UUID, datos: reportes.Diseno, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    archivo=await reportes.generar(db,actor,rid,datos)
+    return Response(archivo,media_type="application/pdf",headers={"Cache-Control":"private, no-store"})
+
+@router.post("/bitacoras/{rid}/reportes/enviar")
+async def enviar_reporte(rid: UUID, datos: reportes.Envio, request: Request, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    return await reportes.enviar(db,actor,rid,datos,request)
 
 # ------------------------------------------------------------------ catálogo
 

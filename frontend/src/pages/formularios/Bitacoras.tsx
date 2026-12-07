@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
+import { ReportePersonalizado } from './ReportePersonalizado'
 import { GoogleDrivePanel } from './GoogleDrivePanel'
 import { Aviso, Boton, Campo, Encabezado, Modal, Tabla, Tarjeta } from '../../components/ui'
 import { useRecurso } from '../../hooks/useRecurso'
@@ -7,7 +8,7 @@ import { api, descargar, mensajeDeError } from '../../services/api'
 import { abrirBlob } from '../../services/minutas'
 
 type Ficha = { id: string; formulario: string; tecnico: string; unidad: string; codigo_unidad: string; enviado_at: string; referencia: string }
-type Detalle = Ficha & { folio: string; version: number; secciones: { titulo: string; campos: { etiqueta: string; valor: string; evidencias: { nombre: string; tipo: string; etiqueta: string }[] }[] }[] }
+type Detalle = Ficha & { folio: string; version: number; secciones: { titulo: string; campos: { clave: string; etiqueta: string; valor: string; evidencias: { nombre: string; tipo: string; etiqueta: string }[] }[] }[] }
 type Listado = { filas: Ficha[]; total: number; pagina: number; limite: number }
 const fecha = (v: string) => new Date(v).toLocaleString('es-MX', { timeZone: 'America/Monterrey' })
 
@@ -81,6 +82,7 @@ export function Bitacoras() {
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3"><span className="text-sm font-semibold">Registros</span><span className="text-xs tabular-nums text-slate-500">{datos?.total ?? 0} resultados</span></div>
       {(aviso || error) && <Aviso>{aviso || error}</Aviso>}
       {cargando ? <p role="status" className="text-sm">Consultando bitácoras…</p> : !error && <Tabla filas={datos?.filas ?? []} columnas={[
+        { titulo: 'Referencia', celda: r => <span className="text-xs break-all" title={r.id}>{r.id}</span> },
         { titulo: 'Formulario', celda: r => <span className="font-medium">{r.formulario}</span> },
         { titulo: 'Técnico', celda: r => r.tecnico },
         { titulo: 'Unidad de negocio', celda: r => [r.codigo_unidad, r.unidad].filter(Boolean).join(' · ') || '—' },
@@ -110,6 +112,7 @@ export function Bitacoras() {
             {c.evidencias.map((e,k) => <p key={k} className="text-xs text-slate-600">{e.tipo}: {e.etiqueta || e.nombre}</p>)}
           </div>)}
         </section>)}
+        <ReportePersonalizado key={detalle.id} detalle={detalle} />
         {aviso && <Aviso>{aviso}</Aviso>}
         <div className="space-y-2 border-t border-slate-200 pt-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Documentos</p>

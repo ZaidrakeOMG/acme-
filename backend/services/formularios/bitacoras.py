@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta, UTC
 from html import escape
 from uuid import UUID
 from zoneinfo import ZoneInfo
-from sqlalchemy import select, or_, func
+from sqlalchemy import select, or_, func, cast, String
 from core.errors import ErrorAPI, no_encontrado
 from models.base import Rol
 from models.formularios import Formulario, FormularioRespuesta as R, FormularioVersion, FormularioEvidencia, EstadoRespuesta
@@ -46,7 +46,7 @@ async def listar(db, actor, buscar: str, desde: date | None, hasta: date | None,
         q = q.where(or_(Formulario.nombre.ilike(termino, escape="\\"),
                         Usuario.nombre.ilike(termino, escape="\\"),
                         UnidadNegocio.nombre.ilike(termino, escape="\\"),
-                        UnidadNegocio.codigo.ilike(termino, escape="\\")))
+                        UnidadNegocio.codigo.ilike(termino, escape="\\"), cast(R.id, String).ilike(termino, escape="\\"), cast(R.referencia_id, String).ilike(termino, escape="\\")))
     if desde:
         q = q.where(R.enviado_at >= datetime.combine(desde, time.min, ZONA))
     if hasta:
@@ -79,14 +79,14 @@ def secciones_de(esquema, respuestas, evidencias):
             adjuntos = evidencias.get(clave, [])
             if clave not in respuestas and not adjuntos:
                 continue
-            campos.append({"etiqueta": c["etiqueta"], "valor": texto(respuestas.get(clave), c) if clave in respuestas else "Evidencia adjunta",
+            campos.append({"clave": clave, "etiqueta": c["etiqueta"], "valor": texto(respuestas.get(clave), c) if clave in respuestas else "Evidencia adjunta",
                            "evidencias": adjuntos})
         if campos:
             secciones.append({"titulo": s["titulo"], "campos": campos})
     extras = (set(respuestas) | set(evidencias)) - conocidos
     if extras:
         secciones.append({"titulo": "Información adicional", "campos": [
-            {"etiqueta": k, "valor": texto(respuestas.get(k)) if k in respuestas else "Evidencia adjunta",
+            {"clave": k, "etiqueta": k, "valor": texto(respuestas.get(k)) if k in respuestas else "Evidencia adjunta",
              "evidencias": evidencias.get(k, [])} for k in sorted(extras)]})
     return secciones
 

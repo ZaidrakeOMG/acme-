@@ -53,7 +53,7 @@ def recuperacion_configurada() -> bool:
     if proveedor == "resend":
         return bool(config.resend_api_key and config.resend_from)
     if proveedor == "smtp":
-        return bool(config.smtp_host)
+        return bool(config.smtp_host and config.smtp_user and config.smtp_password and config.smtp_tls in ("ssl", "starttls"))
     return False
 
 
@@ -156,13 +156,15 @@ async def enviar(c: Correo) -> tuple[str, str]:
     import aiosmtplib
 
     try:
-        await aiosmtplib.send(mensaje, hostname=config.smtp_host, port=config.smtp_port, username=config.smtp_user or None,
+        rechazados, _ = await aiosmtplib.send(mensaje, hostname=config.smtp_host, port=config.smtp_port, username=config.smtp_user or None,
                               password=config.smtp_password or None, use_tls=config.smtp_tls == "ssl", start_tls=config.smtp_tls == "starttls",
                               timeout=20)
     except Exception as e:  # noqa: BLE001
         log.error("Fallo SMTP al enviar «%s»: %s", c.asunto, e)
         ENVIADOS.append({**registro, "modo": "smtp", "error": str(e)})
         return "fallida", str(e)
+    if rechazados:
+        return "fallida", "smtp:destinatarios_rechazados"
     ENVIADOS.append({**registro, "modo": "smtp"})
     del ENVIADOS[:-200]
     return "enviada", f"smtp:{config.smtp_host}"
