@@ -605,3 +605,37 @@ html[data-acma-tema="oscuro"] .acma-hub-tab[aria-pressed=true] { color: #ffb2c5;
 .acma-hub-modulo:focus-visible .acma-hub-flecha { color: #ac1833; }
 html[data-acma-tema="oscuro"] .acma-hub-modulo:is(:active,:focus-visible) { background: #382832; }
 @media (prefers-reduced-motion: reduce) { .acma-red-luz { transition: none; } }
+
+
+/* Referencia ARY: ondas de luz fluidas y partículas discretas. Mantener el rojo ACMA. */
+.acma-hub-portada { background: linear-gradient(112deg,#760d23 0%,#a01433 58%,#bf2345 100%); }
+.acma-ondas-ary { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.acma-hub-sombra, .acma-hub-portada[data-interaccion="activa"] .acma-hub-sombra {
+  background: linear-gradient(90deg,rgb(91 10 30 / 52%) 0%,rgb(108 12 33 / 22%) 38%,transparent 70%);
+}
+.acma-ondas-acceso { z-index: -1; }
+.acma-ondas-luz { opacity: 0; transition: opacity .25s ease; }
+.acma-superficie-interactiva[data-interaccion="activa"] .acma-ondas-luz { opacity: 1; }
+.acma-filamentos { animation: acma-filamentos-fluir 13s ease-in-out infinite alternate; transform-origin: center; }
+.acma-polvo-luz { animation: acma-polvo-flotar 12s ease-in-out infinite alternate; }
+.acma-polvo-1 { animation-duration: 17s; animation-delay: -6s; animation-direction: alternate-reverse; }
+.acma-polvo-2 { animation-duration: 20s; animation-delay: -9s; }
+.acma-ondas-ary[data-en-pausa] :is(.acma-filamentos,.acma-polvo-luz) { animation-play-state: paused; }
+@keyframes acma-filamentos-fluir {
+  from { transform: translate(-2%, -4%) scale(1.06,1.03); }
+  to { transform: translate(2%, 5%) scale(1.1,.93); }
+}
+@keyframes acma-polvo-flotar {
+  from { transform: translate(0, -7px); }
+  to { transform: translate(13px, 14px); }
+}
+.acma-hub-modulo { transition: background .18s ease, box-shadow .18s ease; }
+@media (hover:hover) and (pointer:fine) {
+  .acma-hub-modulo:hover { background: #fceaf0; box-shadow: inset 3px 0 #b21935; }
+  .acma-hub-modulo:hover .acma-hub-icono { color: white; background: #ac1833; }
+}
+html[data-acma-tema="oscuro"] .acma-hub-modulo:hover { background: #382832; }
+@media (prefers-reduced-motion: reduce) {
+  .acma-ondas-ary :is(.acma-filamentos,.acma-polvo-luz) { animation: none; }
+  .acma-ondas-luz { transition: none; }
+}
