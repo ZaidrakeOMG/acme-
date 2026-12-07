@@ -14,10 +14,40 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 }
 
 describe('RoleHub', () => {
+  it('el motor mueve los filamentos de forma autónoma y pausa al pasar a segundo plano', async () => {
+    const { cambiarMovimiento } = await import('../src/services/temaApariencia')
+    cambiarMovimiento('animado')
+    let siguiente = 0
+    const frames = new Map<number, FrameRequestCallback>()
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.set(++siguiente, cb); return siguiente })
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { frames.delete(id) })
+    const avanzar = (t: number) => { const lote = [...frames.values()]; frames.clear(); lote.forEach(cb => cb(t)) }
+    try {
+      await entrarComo('superadmin')
+      const svg = (await screen.findByTestId('portada-interactiva')).querySelector('svg.acma-ondas-ary')!
+      const onda = svg.querySelector('.acma-filamentos')!
+      expect(svg).toHaveAttribute('data-movimiento', 'animado')
+      avanzar(100)
+      const inicio = onda.getAttribute('transform')
+      avanzar(200)
+      expect(onda.getAttribute('transform')).not.toBe(inicio)
+      window.dispatchEvent(new Event('acma:pause'))
+      expect(svg).toHaveAttribute('data-movimiento', 'reducido')
+      const pausa = onda.getAttribute('transform')
+      avanzar(300)
+      expect(onda.getAttribute('transform')).toBe(pausa)
+      window.dispatchEvent(new Event('acma:resume'))
+      expect(svg).toHaveAttribute('data-movimiento', 'animado')
+    } finally {
+      cambiarMovimiento('sistema')
+      raf.mockRestore(); cancel.mockRestore()
+    }
+  })
+
   it('la portada tiene ondas y luces sin controles manuales, y reacciona al puntero', async () => {
     await entrarComo('superadmin')
     const portada = await screen.findByTestId('portada-interactiva')
-    expect(portada.querySelector('svg.acma-ondas-ary')).toHaveAttribute('data-efecto', 'ary-luz-v2')
+    expect(portada.querySelector('svg.acma-ondas-ary')).toHaveAttribute('data-efecto', 'ary-motor-v3')
     expect(portada).not.toHaveAttribute('data-interaccion')
     expect(screen.queryByRole('button', { name: 'Activar animación' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pausar animación' })).not.toBeInTheDocument()

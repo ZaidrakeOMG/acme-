@@ -1,5 +1,5 @@
 import { Tarjeta } from './ui'
-import { cambiarTema, useTemaApariencia, type TemaApariencia } from '../services/temaApariencia'
+import { cambiarTema, useTemaApariencia, type TemaApariencia, cambiarMovimiento, useMovimiento, type PreferenciaMovimiento } from '../services/temaApariencia'
 
 const OPCIONES: { id: TemaApariencia; nombre: string; descripcion: string }[] = [
   { id: 'claro', nombre: 'Claro', descripcion: 'Fondos claros y contraste clásico.' },
@@ -8,6 +8,7 @@ const OPCIONES: { id: TemaApariencia; nombre: string; descripcion: string }[] = 
 ]
 export function SelectorApariencia() {
   const tema = useTemaApariencia()
+  const movimiento = useMovimiento()
   return <Tarjeta titulo="Apariencia">
     <fieldset>
       <legend className="sr-only">Tema de la aplicación</legend>
@@ -26,5 +27,14 @@ export function SelectorApariencia() {
         </label>)}
       </div>
     </fieldset>
+    <label className="mt-5 block border-t border-slate-200 pt-4 text-sm font-medium text-slate-800">
+      Movimiento visual
+      <select value={movimiento} onChange={e => cambiarMovimiento(e.target.value as PreferenciaMovimiento)} className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm">
+        <option value="sistema">Según mi dispositivo</option>
+        <option value="animado">Animaciones activas</option>
+        <option value="reducido">Movimiento reducido</option>
+      </select>
+      <span className="mt-2 block text-xs font-normal text-slate-500">Se aplica al fondo del inicio y del acceso en este dispositivo. No afecta las operaciones de ACMA.</span>
+    </label>
   </Tarjeta>
 }

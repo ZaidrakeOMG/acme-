@@ -671,3 +671,13 @@ html[data-acma-tema="oscuro"] .acma-hub-modulo:hover { background: #382832; }
   .acma-hub-modulo:hover .acma-hub-icono { color: white; background: #ac1833; }
   html[data-acma-tema="oscuro"] .acma-hub-modulo:hover { background: #382832; }
 }
+
+
+/* El motor v3 dibuja la geometría SVG; impedir que el CSS legado la sobrescriba. */
+.acma-ondas-ary[data-efecto="ary-motor-v3"] :is(.acma-filamentos,.acma-polvo-luz) {
+  animation: none !important;
+}
+.acma-ondas-ary[data-efecto="ary-motor-v3"] .acma-filamentos path { stroke-width: 1.35; }
+.acma-ondas-ary[data-efecto="ary-motor-v3"] .acma-ondas-luz { transition: opacity .12s; }
+.acma-auth-aside .acma-ondas-acceso, .acma-auth-movil .acma-ondas-acceso { z-index: 0; }
+.acma-auth-aside > :not(svg), .acma-auth-movil > :not(svg) { position: relative; z-index: 1; }
