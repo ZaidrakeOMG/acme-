@@ -67,6 +67,8 @@ jobs:
               backend/alembic/versions/0025_reservada.py|\
               backend/alembic/versions/0026_zonas_gps_permisos.py|\
               frontend/src/pages/formularios/Bitacoras.tsx|\
+              frontend/src/pages/formularios/GoogleDrivePanel.tsx|\
+              frontend/src/pages/auth/Particulas.tsx|\
               frontend/src/pages/folios/comunes.tsx|\
               frontend/src/pages/folios/FolioDetalle.tsx|\
               frontend/src/pages/campo/tecnico/MisFolios.tsx|\

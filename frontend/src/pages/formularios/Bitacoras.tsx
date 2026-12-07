@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
+import { GoogleDrivePanel } from './GoogleDrivePanel'
 import { Aviso, Boton, Campo, Encabezado, Modal, Tabla, Tarjeta } from '../../components/ui'
 import { useRecurso } from '../../hooks/useRecurso'
 import { api, descargar, mensajeDeError } from '../../services/api'
@@ -10,6 +12,11 @@ type Listado = { filas: Ficha[]; total: number; pagina: number; limite: number }
 const fecha = (v: string) => new Date(v).toLocaleString('es-MX', { timeZone: 'America/Monterrey' })
 
 export function Bitacoras() {
+  const { usuario } = useAuth()
+  const [driveListo, setDriveListo] = useState(false)
+  const [respaldo, setRespaldo] = useState<string | null>(null)
+  const [estadoDocumento, setEstadoDocumento] = useState('')
+  const [revisionDrive, setRevisionDrive] = useState(0)
   const [buscar, setBuscar] = useState('')
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
@@ -18,6 +25,29 @@ export function Bitacoras() {
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState('')
   const { datos, error, cargando } = useRecurso<Listado>('/formularios/bitacoras', { buscar, desde: desde || undefined, hasta: hasta || undefined, pagina: String(pagina) })
+  useEffect(() => {
+    setEstadoDocumento('')
+    if (!detalle || !driveListo) return
+    let vigente = true
+    setEstadoDocumento('consultando')
+    api<{ estado: string }>('/integraciones/google-drive/documentos/' + detalle.id + '/estado')
+      .then(r => { if (vigente) setEstadoDocumento(r.estado) })
+      .catch(() => { if (vigente) setEstadoDocumento('no_disponible') })
+    return () => { vigente = false }
+  }, [detalle?.id, driveListo, revisionDrive])
+
+  async function descargarDrive(id: string) {
+    setOcupado(true); setAviso('')
+    try { abrirBlob(await descargar('/integraciones/google-drive/documentos/' + id + '/pdf'), 'bitacora-' + id + '.pdf') }
+    catch (e) { setAviso(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
+  async function exportar() {
+    setOcupado(true); setAviso('')
+    try { abrirBlob(await descargar('/integraciones/google-drive/exportar', { buscar, desde: desde || undefined, hasta: hasta || undefined }), 'bitacoras.xlsx') }
+    catch (e) { setAviso(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
   async function ver(id: string) {
     setOcupado(true); setAviso('')
     try { setDetalle(await api<Detalle>('/formularios/bitacoras/' + id)) }
@@ -30,14 +60,25 @@ export function Bitacoras() {
     catch (e) { setAviso(mensajeDeError(e)) }
     finally { setOcupado(false) }
   }
+  async function respaldar(id: string) {
+    setOcupado(true); setAviso(''); setRespaldo(null)
+    try {
+      const r = await api<{ archivo_id: string }>('/integraciones/google-drive/respaldar/' + id, { metodo: 'POST' })
+      setRespaldo(r.archivo_id); setRevisionDrive(v => v + 1)
+    } catch (e) { setAviso(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
   return <div className="space-y-4">
-    <Encabezado titulo="Bitácoras" descripcion="Consulta el historial de formularios de los técnicos y genera entregables PDF con portada, respuestas y evidencias. No caducan a los 7 días." />
+    <Encabezado titulo="Bitácoras" descripcion="Historial de formularios, evidencias y respaldos documentales." acciones={<Boton variante="secundario" disabled={ocupado} onClick={() => void exportar()}>Exportar Excel</Boton>} />
+    <GoogleDrivePanel administrador={usuario?.rol === 'superadmin'} alCambiar={setDriveListo} />
     <Tarjeta>
+      {respaldo && <p role="status" className="mb-3 text-sm text-emerald-700">PDF respaldado correctamente. Consulta el documento desde Ver.</p>}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Campo etiqueta="Buscar formulario, técnico o unidad" value={buscar} onChange={e => { setBuscar(e.target.value); setPagina(1) }} />
         <Campo etiqueta="Desde" type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1) }} />
         <Campo etiqueta="Hasta" type="date" value={hasta} onChange={e => { setHasta(e.target.value); setPagina(1) }} />
       </div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3"><span className="text-sm font-semibold">Registros</span><span className="text-xs tabular-nums text-slate-500">{datos?.total ?? 0} resultados</span></div>
       {(aviso || error) && <Aviso>{aviso || error}</Aviso>}
       {cargando ? <p role="status" className="text-sm">Consultando bitácoras…</p> : !error && <Tabla filas={datos?.filas ?? []} columnas={[
         { titulo: 'Formulario', celda: r => <span className="font-medium">{r.formulario}</span> },
@@ -47,6 +88,7 @@ export function Bitacoras() {
         { titulo: 'Entregable', celda: r => <div className="flex flex-wrap gap-2">
           <Boton variante="secundario" disabled={ocupado} onClick={() => void ver(r.id)}>Ver</Boton>
           <Boton disabled={ocupado} onClick={() => void pdf(r.id)}>PDF</Boton>
+          {usuario?.rol === 'superadmin' && driveListo && <Boton variante="secundario" disabled={ocupado} onClick={() => void respaldar(r.id)}>Respaldar</Boton>}
         </div> },
       ]} />}
       <div className="mt-3 flex items-center justify-between gap-2 text-sm">
@@ -69,7 +111,14 @@ export function Bitacoras() {
           </div>)}
         </section>)}
         {aviso && <Aviso>{aviso}</Aviso>}
-        <Boton disabled={ocupado} onClick={() => void pdf(detalle.id)}>{ocupado ? 'Generando…' : 'Descargar PDF con evidencias'}</Boton>
+        <div className="space-y-2 border-t border-slate-200 pt-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Documentos</p>
+          <p role="status" className="text-sm text-slate-600">Google Drive: {estadoDocumento === 'respaldado' ? 'Respaldado' : estadoDocumento === 'pendiente' ? 'Pendiente de respaldo' : estadoDocumento === 'consultando' ? 'Consultando…' : 'No disponible'}</p>
+          <div className="flex flex-wrap gap-2">
+            <Boton disabled={ocupado} onClick={() => void pdf(detalle.id)}>{ocupado ? 'Procesando…' : 'Generar PDF con evidencias'}</Boton>
+            {estadoDocumento === 'respaldado' && <Boton variante="secundario" disabled={ocupado} onClick={() => void descargarDrive(detalle.id)}>Descargar respaldo de Drive</Boton>}
+          </div>
+        </div>
       </div>}
     </Modal>
   </div>

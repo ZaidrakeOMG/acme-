@@ -116,6 +116,13 @@ class Configuracion(BaseSettings):
     mailjet_from: str = ""  # Remitente individual validado: ACMA <usuario@proveedor.com>
     # P07: URL pública de la app para los enlaces de correo y push.
     app_url_publica: str = "http://localhost:5173"
+
+    # OAuth de Drive: solo servidor; deshabilitado si falta configuración.
+    google_drive_client_id: str = ""
+    google_drive_client_secret: str = ""
+    google_drive_redirect_uri: str = ""
+    google_drive_folder_id: str = ""
+    google_drive_account_email: str = ""
     # P07: enviar las notificaciones en la misma petición (pruebas / sin Celery) en lugar de encolarlas.
     notificaciones_envio_inline: bool = False
 
