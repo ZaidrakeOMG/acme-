@@ -18,7 +18,7 @@ COLUMNAS_DEFAULT = ["folio","tecnico","cliente","unidad","estado_envio"]
 
 class Diseno(BaseModel):
     nombre: str = Field(min_length=1, max_length=100)
-    campos: list[str] = Field(min_length=1, max_length=500)
+    campos: list[str] = Field(max_length=500)
     titulo: str = Field(default="Reporte de servicio ACMA",min_length=1,max_length=140)
     color: str = Field(default="#92203b",pattern=r"^#[0-9a-fA-F]{6}$")
     portada: bool = True
@@ -40,7 +40,7 @@ async def contexto(db, actor, rid: UUID):
 def validar_campos(d, diseno):
     disponibles = {c["clave"] for s in d["secciones"] for c in s["campos"]}
     campos = list(dict.fromkeys(diseno.campos))
-    if not campos or not set(campos) <= disponibles:
+    if (not campos and not diseno.columnas) or not set(campos) <= disponibles:
         raise ErrorAPI(422, "CAMPOS_INVALIDOS", "Selecciona campos disponibles en esta respuesta")
     return campos
 

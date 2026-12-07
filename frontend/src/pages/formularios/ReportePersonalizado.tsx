@@ -38,7 +38,7 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
   useEffect(()=>{cargar().catch(e=>setAviso(mensajeDeError(e)))},[base])
   useEffect(()=>{setConfirmar(false)},[seleccion,nombre,titulo,color,portada,evidencias,plantilla,formatos,destino,asunto,mensaje,columnas])
   const diseno={nombre,titulo,color,portada,evidencias,columnas,campos:seleccion,plantilla_id:plantilla||null}
-  const listo=seleccion.length>0&&!!nombre.trim()&&!!titulo.trim()&&(editar||!!plantilla)
+  const listo=(seleccion.length>0||columnas.length>0)&&!!nombre.trim()&&!!titulo.trim()&&(editar||!!plantilla)
   async function ejecutar(fn:()=>Promise<void>){setOcupado(true);setAviso('');try{await fn()}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
   const disponibles=new Set(campos.map(c=>c.clave))
   const elegidos=seleccion.map(k=>campos.find(c=>c.clave===k)).filter((c):c is typeof campos[number]=>!!c)

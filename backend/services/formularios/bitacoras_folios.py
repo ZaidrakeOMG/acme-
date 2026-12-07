@@ -19,16 +19,22 @@ def condicion_folio():
 async def fuentes(db,actor):
     # Un ejemplo por cliente, prestador y formulario; no descarga evidencias.
     q=(bitacoras.consulta(actor).join(Folio,condicion_folio())
-       .join(Tenant,Tenant.id==R.tenant_id).join(Prestador,Prestador.id==R.prestador_id)
-       .with_only_columns(R.formulario_id,R.tenant_id,R.prestador_id,R.id,Formulario.nombre,Tenant.razon_social,Prestador.razon_social,maintain_column_froms=True)
+       .join(Tenant,Tenant.id==R.tenant_id).join(Prestador,Prestador.id==R.prestador_id).join(FormularioVersion,FormularioVersion.id==R.version_id)
+       .with_only_columns(R.formulario_id,R.tenant_id,R.prestador_id,R.id,Formulario.nombre,Tenant.razon_social,Prestador.razon_social,FormularioVersion.esquema_json,maintain_column_froms=True)
        .distinct(R.formulario_id,R.tenant_id,R.prestador_id)
        .order_by(R.formulario_id,R.tenant_id,R.prestador_id,R.enviado_at.desc(),R.id.desc()).limit(200))
     filas=(await db.execute(q)).all()
     salida=[]
-    for fid,tid,pid,rid,nombre,cliente,prestador in filas:
+    for fid,tid,pid,rid,nombre,cliente,prestador,esquema in filas:
         ps=(await db.execute(text("SELECT id,nombre,campos,creado_at FROM bitacora_diseno_reporte WHERE "+reportes.FILTRO+" ORDER BY creado_at DESC LIMIT 100"),
             {"fid":fid,"tenant":tid,"prestador":pid})).mappings().all()
-        salida.append({"id":str(rid),"formulario":nombre,"cliente":cliente,"prestador":prestador,"plantillas":[reportes.normalizar(p) for p in ps]})
+        etiquetas={c["clave"]:c["etiqueta"] for s in esquema.get("secciones",[]) for c in s.get("campos",[])}
+        plantillas=[]
+        for p in ps:
+            diseno=reportes.normalizar(p)
+            diseno["etiquetas"]={**{k:etiquetas.get(k,k) for k in diseno["campos"]},**diseno["etiquetas"]}
+            plantillas.append(diseno)
+        salida.append({"id":str(rid),"formulario":nombre,"cliente":cliente,"prestador":prestador,"plantillas":plantillas})
     return salida
 
 async def listar(db,actor,buscar,desde,hasta,pagina,limite,plantilla_id=None):

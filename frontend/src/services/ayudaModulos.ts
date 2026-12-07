@@ -71,7 +71,7 @@ const GUIAS: Record<string, Omit<GuiaModulo, 'id'>> = {
   },
   bitacoras_folios: {
     objetivo: 'Consultar el histórico de folios atendidos y preparar entregables personalizados con versiones.',
-    pasos: ['Abre Bitácoras de Folios desde Seguimiento.', 'Busca el número de folio o técnico y abre la referencia.', 'Revisa los datos, evidencias y flujo de cancelaciones.', 'Selecciona el diseño o crea una versión; elige PDF, Excel o Word y uno o varios destinatarios.'],
+    pasos: ['Abre Bitácoras de Folios desde Seguimiento; comienza en el Diseñador.', 'Selecciona el cliente y formulario de origen, elige columnas y campos; guarda una versión.', 'El histórico muestra las columnas del diseño seleccionado. Busca el folio y abre su reporte.', 'Revisa las evidencias y elige PDF, Excel o Word y uno o varios destinatarios.'],
     consejo: 'El histórico conserva los documentos exactos enviados; un correo aceptado por el servidor no confirma la entrega final.',
   },
   bitacoras: {
