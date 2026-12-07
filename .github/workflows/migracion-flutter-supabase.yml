@@ -68,6 +68,9 @@ jobs:
               backend/alembic/versions/0025_reservada.py|\
               backend/alembic/versions/0026_zonas_gps_permisos.py|\
               frontend/src/pages/formularios/Bitacoras.tsx|\
+              frontend/src/pages/formularios/BitacorasFolios.tsx|\
+              frontend/src/hooks/useRecurso.ts|\
+              frontend/src/components/formularios/Renderizador.tsx|\
               frontend/src/pages/formularios/GoogleDrivePanel.tsx|\
               frontend/src/pages/auth/Particulas.tsx|\
               frontend/src/pages/folios/comunes.tsx|\
@@ -147,6 +150,7 @@ jobs:
                 # También se admiten los archivos concretos de administración, zonas, push, foto y apariencia del PR 43.
                 # Notificaciones: verificación OTP y preferencias en Configuración (alcance web y móvil solicitado).
                 # Corrección solicitada de cámara y evidencias de formularios; no se habilitan otros módulos.
+                # Correcciones solicitadas de Bitácoras de Folios, carga de recursos y renderizado de formularios.
                 # Los demás módulos y migraciones permanecen protegidos.
                 echo "Cambio de alcance aprobado permitido: $archivo"
                 ;;
