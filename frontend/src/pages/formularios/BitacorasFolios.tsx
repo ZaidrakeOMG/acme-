@@ -3,13 +3,14 @@ import {Aviso,Boton,Campo,Encabezado,Tabla,Tarjeta} from '../../components/ui'
 import {useRecurso} from '../../hooks/useRecurso'
 import {api,descargar,mensajeDeError} from '../../services/api'
 import {abrirBlob} from '../../services/minutas'
-import {ReportePersonalizado} from './ReportePersonalizado'
+import {ReportePersonalizado,COLUMNAS_HISTORICO,type Plantilla} from './ReportePersonalizado'
 
 const RAIZ='/formularios/bitacoras-folios'
-type Ficha={id:string;folio:string;folio_id:string;formulario:string;tecnico:string;unidad:string;codigo_unidad:string;enviado_at:string;recibido_at:string|null;iniciado_at:string;version:number;estado_folio:string;estado_envio:string;asignatario:string}
+type Ficha={id:string;folio:string;folio_id:string;formulario:string;tecnico:string;unidad:string;codigo_unidad:string;enviado_at:string;recibido_at:string|null;iniciado_at:string;version:number;estado_folio:string;estado_envio:string;asignatario:string;cliente:string;valores?:Record<string,string>;faltantes?:string[];referencia?:string}
 type Evidencia={id:string;nombre:string;tipo:string;etiqueta:string}
 type Detalle=Ficha&{estado_cancelacion?:string;corrige?:string;secciones:{titulo:string;campos:{clave:string;etiqueta:string;valor:string;evidencias:Evidencia[]}[]}[];cancelaciones:{id:string;estado:string;motivo:string;resolucion?:string;solicitado_at:string;reemplazo_id?:string}[]}
-type Listado={filas:Ficha[];total:number;pagina:number;limite:number}
+type Listado={filas:Ficha[];total:number;pagina:number;limite:number;plantilla_id?:string|null}
+type Fuente={id:string;formulario:string;cliente:string;prestador:string;plantillas:Plantilla[]}
 type Pestaña='datos'|'evidencias'|'reportes'|'historial'
 type Modo='historico'|'disenador'
 const fecha=(v:string|null|undefined)=>v?new Date(v).toLocaleString('es-MX',{timeZone:'America/Monterrey'}):'—'
@@ -25,24 +26,46 @@ function EvidenciaVista({rid,e}:{rid:string;e:Evidencia}){
 }
 
 export function BitacorasFolios(){
-  const [modo,setModo]=useState<Modo>('historico')
+  const [modo,setModo]=useState<Modo>('disenador')
+  const [fuenteId,setFuenteId]=useState('')
+  const [activa,setActiva]=useState<Plantilla|null>(null)
+  const catalogo=useRecurso<Fuente[]>(RAIZ+'/fuentes')
+  const fuentes=catalogo.datos??[]
+  const fuente=fuentes.find(f=>f.id===fuenteId)??fuentes[0]
+  const muestra=useRecurso<Detalle>(modo==='disenador'&&fuente?RAIZ+'/'+fuente.id:null)
+  const plantillas=fuentes.flatMap(f=>f.plantillas.map(p=>({p,etiqueta:f.cliente+' · '+f.formulario+' · '+f.prestador})))
   const [buscar,setBuscar]=useState(''),[desde,setDesde]=useState(''),[hasta,setHasta]=useState(''),[pagina,setPagina]=useState(1)
   const [detalle,setDetalle]=useState<Detalle|null>(null),[ocupado,setOcupado]=useState(false),[aviso,setAviso]=useState(''),[tab,setTab]=useState<Pestaña>('datos')
-  const {datos,error,cargando}=useRecurso<Listado>(RAIZ,{buscar,desde:desde||undefined,hasta:hasta||undefined,pagina:String(pagina)})
-  async function abrir(id:string){setOcupado(true);setAviso('');try{setDetalle(await api<Detalle>(RAIZ+'/'+id));setTab(modo==='disenador'?'reportes':'datos')}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
+  const {datos,error,cargando}=useRecurso<Listado>(modo==='historico'&&activa?RAIZ:null,{buscar,desde:desde||undefined,hasta:hasta||undefined,pagina:String(pagina),plantilla_id:activa?.id})
+  const listado=datos?.plantilla_id===activa?.id?datos:null
+  async function abrir(id:string){setOcupado(true);setAviso('');try{setDetalle(await api<Detalle>(RAIZ+'/'+id));setTab('reportes')}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
   function cambiarModo(nuevo:Modo){
     if(nuevo===modo)return
     setModo(nuevo);setDetalle(null);setAviso('');setPagina(1)
   }
+  function guardar(p:Plantilla){
+    setActiva(p);setModo('historico');setDetalle(null);setPagina(1);setBuscar('');setDesde('');setHasta('');setAviso('');void catalogo.recargar()
+  }
+  function elegirPlantilla(id:string){
+    const p=plantillas.find(x=>x.p.id===id)?.p
+    if(p){setActiva(p);setPagina(1);setDetalle(null);setAviso('')}
+    else if(!id){setActiva(null);setPagina(1);setDetalle(null)}
+  }
   const navegacion=<div role="tablist" aria-label="Modos de Bitácoras de Folios" className="grid gap-3 sm:grid-cols-2">
-    {([{id:'historico',titulo:'Histórico de folios',descripcion:'Consulta, evidencias, descarga y envío de reportes',numero:'01'},{id:'disenador',titulo:'Diseñador de reportes',descripcion:'Elige un folio real y guarda diseños reutilizables',numero:'02'}] as const).map(m=><button key={m.id} type="button" role="tab" aria-selected={modo===m.id} onClick={()=>cambiarModo(m.id)} disabled={ocupado} className={'flex items-center gap-3 rounded-2xl border p-4 text-left transition min-w-0 '+(modo===m.id?'border-[#92203b] bg-[#92203b]/10 ring-1 ring-[#92203b]':'border-slate-200 bg-white hover:border-[#92203b]')}><span className="rounded-lg bg-[#92203b] text-white px-3 py-2 font-semibold text-sm">{m.numero}</span><span className="min-w-0"><span className="block font-semibold text-slate-900">{m.titulo}</span><span className="block text-xs text-slate-600 mt-1">{m.descripcion}</span></span></button>)}
+    {([{id:'disenador',titulo:'Diseñador de reportes',descripcion:'Configura los campos y guarda un diseño',numero:'01'},{id:'historico',titulo:'Histórico de folios',descripcion:'Elige un diseño y consulta los folios',numero:'02'}] as const).map(m=><button key={m.id} type="button" role="tab" aria-selected={modo===m.id} onClick={()=>cambiarModo(m.id)} disabled={ocupado} className={'flex items-center gap-3 rounded-2xl border p-4 text-left transition min-w-0 '+(modo===m.id?'border-[#92203b] bg-[#92203b]/10 ring-1 ring-[#92203b]':'border-slate-200 bg-white hover:border-[#92203b]')}><span className="rounded-lg bg-[#92203b] text-white px-3 py-2 font-semibold text-sm">{m.numero}</span><span className="min-w-0"><span className="block font-semibold text-slate-900">{m.titulo}</span><span className="block text-xs text-slate-600 mt-1">{m.descripcion}</span></span></button>)}
   </div>
-  if(detalle&&modo==='disenador'){
+  if(modo==='disenador'){
     return <div className="space-y-4">
-      <Encabezado titulo="Bitácoras de Folios" descripcion="Diseños reutilizables a partir de formularios reales enviados por técnicos."/>
+      <Encabezado titulo="Bitácoras de Folios" descripcion="Diseña primero cómo quieres visualizar y entregar tus folios."/>
       {navegacion}
-      <Tarjeta><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-slate-500">FOLIO DE REFERENCIA</p><h3 className="font-semibold">{detalle.folio} · {detalle.formulario} V{detalle.version}</h3><p className="text-sm">{detalle.tecnico} · {detalle.unidad}</p><p className="text-xs break-all text-slate-500">{detalle.id}</p></div><Boton variante="secundario" onClick={()=>setDetalle(null)}>Cambiar folio de referencia</Boton></div></Tarjeta>
-      <Tarjeta><ReportePersonalizado key={'diseno-'+detalle.id} detalle={detalle} raiz={RAIZ} modo="disenar"/></Tarjeta>
+      <Tarjeta><div className="space-y-3"><h3 className="font-semibold">Selecciona el cliente y formulario de origen</h3><p className="text-sm text-slate-500">ACMA utiliza automáticamente una captura real de ese formulario como ejemplo. No necesitas buscar un folio en el histórico.</p>
+      {catalogo.error&&<Aviso>{catalogo.error}</Aviso>}
+      <label className="block text-sm">Origen del diseño<select className="mt-1 w-full rounded-lg border p-3" value={fuente?.id??''} onChange={e=>setFuenteId(e.target.value)}><option value="" disabled>Selecciona un origen</option>{fuentes.map(f=><option key={f.id} value={f.id}>{f.cliente} · {f.formulario} · {f.prestador}</option>)}</select></label>
+      {!fuentes.length&&!catalogo.cargando&&<Aviso>No hay formularios de folios enviados todavía. Se necesita una captura real para crear el diseño.</Aviso>}
+      <Boton variante="secundario" onClick={()=>void catalogo.recargar()}>Actualizar orígenes</Boton>
+      </div></Tarjeta>
+      {muestra.error&&<Aviso>{muestra.error}</Aviso>}
+      {fuente&&muestra.datos?.id===fuente.id&&!muestra.error?<Tarjeta><p className="text-xs text-slate-500 mb-3">Ejemplo: {muestra.datos.folio} · {muestra.datos.tecnico}</p><ReportePersonalizado key={'diseno-'+fuente.id} detalle={muestra.datos} raiz={RAIZ} modo="disenar" onGuardar={guardar}/></Tarjeta>:fuente&&<p role="status">Cargando campos del formulario…</p>}
     </div>
   }
   if(detalle){
@@ -66,7 +89,7 @@ export function BitacorasFolios(){
           {detalle.secciones.map((s,i)=><section className="rounded-xl border p-4" key={i}><h4 className="font-semibold border-b pb-2">{s.titulo}</h4><div className="grid gap-3 sm:grid-cols-2">{s.campos.map(c=><div className="py-2" key={c.clave}><p className="text-xs text-slate-500 font-medium">{c.etiqueta}</p><p className="text-sm whitespace-pre-wrap break-words">{c.valor}</p>{c.evidencias.length>0&&<button type="button" className="text-xs underline" onClick={()=>setTab('evidencias')}>{c.evidencias.length} evidencia(s)</button>}</div>)}</div></section>)}
         </div>}
         {tab==='evidencias'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{evidencias.length?evidencias.map(e=><EvidenciaVista key={e.id} rid={detalle.id} e={e}/>):<p className="text-sm text-slate-500">No hay evidencias registradas.</p>}</div>}
-        <div hidden={tab!=='reportes'}><ReportePersonalizado key={detalle.id} detalle={detalle} raiz={RAIZ} modo="usar"/></div>
+        <div hidden={tab!=='reportes'}><ReportePersonalizado key={detalle.id+activa?.id} detalle={detalle} raiz={RAIZ} modo="usar" plantillaInicial={activa??undefined}/></div>
         {tab==='historial'&&<ReportePersonalizado key={detalle.id+'-historial'} detalle={detalle} raiz={RAIZ} soloHistorial/>}
       </Tarjeta>
     </div>
@@ -74,23 +97,22 @@ export function BitacorasFolios(){
   return <div className="space-y-4">
     <Encabezado titulo="Bitácoras de Folios" descripcion="Histórico de formularios enviados vinculados a folios, evidencias, versiones y entregables para clientes."/>
     {navegacion}
-    {modo==='disenador'&&<Tarjeta><h3 className="font-semibold">1. Selecciona un folio atendido</h3><p className="text-sm text-slate-500 mt-1">Usa las respuestas reales como ejemplo. Se guardará la estructura del diseño, nunca los datos del técnico. Después podrás reutilizarla en folios compatibles del mismo cliente y formulario.</p></Tarjeta>}
+    <Tarjeta><div className="space-y-3"><h3 className="font-semibold">Selecciona el diseño del histórico</h3><label className="block text-sm">Diseño y versión<select className="mt-1 block w-full rounded-lg border p-3" value={activa?.id??''} onChange={e=>elegirPlantilla(e.target.value)}><option value="">Seleccionar diseño guardado</option>{activa&&!plantillas.some(x=>x.p.id===activa.id)&&<option value={activa.id}>{activa.nombre} · V{activa.version}</option>}{plantillas.map(({p,etiqueta})=><option key={p.id} value={p.id}>{p.nombre} · V{p.version} — {etiqueta}</option>)}</select></label>
+    {catalogo.error&&<Aviso>{catalogo.error}</Aviso>}
+    {!activa&&<p className="text-sm text-slate-500">Selecciona un diseño para mostrar los folios con sus columnas. Si todavía no tienes uno, créalo en el diseñador.</p>}
+    <Boton variante="secundario" onClick={()=>cambiarModo('disenador')}>Crear otro diseño</Boton></div></Tarjeta>
+    {activa&&<>
     <Tarjeta><div className="grid gap-3 sm:grid-cols-3"><Campo etiqueta="Buscar folio, referencia, técnico o unidad" value={buscar} onChange={e=>{setBuscar(e.target.value);setPagina(1)}}/><Campo etiqueta="Desde" type="date" value={desde} onChange={e=>{setDesde(e.target.value);setPagina(1)}}/><Campo etiqueta="Hasta" type="date" value={hasta} onChange={e=>{setHasta(e.target.value);setPagina(1)}}/></div><p className="mt-3 text-xs text-slate-500">Zona horaria: Monterrey · Se muestran entregas enviadas, no borradores.</p><div className="mt-2"><Boton variante="secundario" onClick={()=>{setBuscar('');setDesde('');setHasta('');setPagina(1)}}>Limpiar filtros</Boton></div></Tarjeta>
     <Tarjeta>
-      <div className="flex items-center justify-between gap-2 mb-3"><h3 className="font-semibold">{modo==='disenador'?'Folios disponibles para diseñar':'Histórico de entregas'}</h3><span className="text-sm tabular-nums text-slate-500">{datos?.total??0} resultados</span></div>
+      <div className="flex items-center justify-between gap-2 mb-3"><h3 className="font-semibold">{activa.nombre} · V{activa.version}</h3><span className="text-sm tabular-nums text-slate-500">{listado?.total??0} resultados</span></div>
       {(aviso||error)&&<Aviso>{aviso||error}</Aviso>}
-      {cargando?<p role="status">Consultando folios…</p>:!error&&<Tabla filas={datos?.filas??[]} vacio={modo==='disenador'?'No hay folios enviados disponibles. Quita los filtros o espera una captura real del técnico.':'No hay formularios enviados vinculados a folios con estos filtros.'} columnas={[
-        {titulo:'Referencia / Folio',celda:r=><button type="button" disabled={ocupado} className="block text-left min-w-36 hover:underline" onClick={()=>void abrir(r.id)}><b>{r.folio}</b><span className="block text-xs break-all text-slate-500">{r.id}</span></button>},
-        {titulo:'Formulario / versión',celda:r=><div className="min-w-40"><b className="break-words">{r.formulario}</b><p className="text-xs text-slate-500">V{r.version}</p></div>},
-        {titulo:'Estado',celda:r=><Estado valor={r.estado_envio}/>},
-        {titulo:'Enviado',celda:r=>fecha(r.enviado_at)},
-        {titulo:'Servidor',celda:r=>fecha(r.recibido_at)},
-        {titulo:'Remitente',celda:r=>r.tecnico},
-        {titulo:'Asignatario actual',celda:r=>r.asignatario||'—'},
-        {titulo:'Unidad',celda:r=>[r.codigo_unidad,r.unidad].filter(Boolean).join(' · ')},
-        {titulo:'Acciones',celda:r=><Boton variante="secundario" disabled={ocupado} onClick={()=>void abrir(r.id)}>{modo==='disenador'?'Usar para diseñar':'Abrir'}</Boton>}
+      {cargando||(!listado&&!error)?<p role="status">Consultando folios…</p>:!error&&<Tabla filas={listado?.filas??[]} vacio="No hay folios compatibles con este diseño y los filtros." columnas={[
+        ...(activa.columnas??['folio','tecnico','cliente','unidad','estado_envio']).map(k=>({titulo:COLUMNAS_HISTORICO.find(c=>c.id===k)?.nombre??k,celda:(r:Ficha)=>k==='folio'?r.folio:k==='tecnico'?r.tecnico:k==='cliente'?r.cliente:k==='unidad'?r.codigo_unidad+' · '+r.unidad:k==='estado_envio'?<Estado valor={r.estado_envio}/>:k==='enviado_at'?fecha(r.enviado_at):k==='formulario'?r.formulario+' · V'+r.version:k==='asignatario'?r.asignatario:r.id})),
+        ...activa.campos.map(k=>({titulo:activa.etiquetas?.[k]??k,celda:(r:Ficha)=><span className="block min-w-28 max-w-72 whitespace-pre-wrap break-words">{r.valores?.[k]??'Sin respuesta'}</span>})),
+        {titulo:'Acciones',celda:(r:Ficha)=><div className="space-y-1"><Boton variante="secundario" disabled={ocupado} onClick={()=>void abrir(r.id)}>Ver reporte</Boton>{!!r.faltantes?.length&&<p className="text-xs text-amber-700">Versión con campos diferentes</p>}</div>}
       ]}/>}
-      <div className="mt-4 flex items-center justify-between gap-2 text-sm"><Boton variante="secundario" disabled={pagina===1||cargando} onClick={()=>setPagina(p=>p-1)}>Anterior</Boton><span>Página {pagina}</span><Boton variante="secundario" disabled={cargando||!datos||pagina*datos.limite>=datos.total} onClick={()=>setPagina(p=>p+1)}>Siguiente</Boton></div>
+      <div className="mt-4 flex items-center justify-between gap-2 text-sm"><Boton variante="secundario" disabled={pagina===1||cargando} onClick={()=>setPagina(p=>p-1)}>Anterior</Boton><span>Página {pagina}</span><Boton variante="secundario" disabled={cargando||!listado||pagina*listado.limite>=listado.total} onClick={()=>setPagina(p=>p+1)}>Siguiente</Boton></div>
     </Tarjeta>
+    </>}
   </div>
 }

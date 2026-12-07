@@ -5,17 +5,20 @@ import { abrirBlob } from '../../services/minutas'
 
 type Detalle = {id:string; secciones:{titulo:string; campos:{clave:string; etiqueta:string; valor:string}[]}[]}
 type Formato='pdf'|'xlsx'|'docx'
-type Plantilla={id:string;nombre:string;campos:string[];version:number;titulo:string;color:string;portada:boolean;evidencias:boolean}
+export const COLUMNAS_HISTORICO = [{id:'folio',nombre:'Folio'},{id:'tecnico',nombre:'Técnico'},{id:'cliente',nombre:'Cliente'},{id:'unidad',nombre:'Unidad'},{id:'estado_envio',nombre:'Estado'},{id:'enviado_at',nombre:'Fecha de envío'},{id:'formulario',nombre:'Formulario'},{id:'asignatario',nombre:'Asignatario'},{id:'referencia',nombre:'Referencia única'}] as const
+const COLUMNAS_DEFAULT = ['folio','tecnico','cliente','unidad','estado_envio']
+export type Plantilla={id:string;nombre:string;campos:string[];version:number;titulo:string;color:string;portada:boolean;evidencias:boolean;columnas?:string[];etiquetas?:Record<string,string>}
 type Historial={id:string;destinatario:string;asunto:string;estado:string;creado_at:string;enviado_por?:string;diseno?:{nombre?:string;formato?:Formato;version?:number}}
 type Datos={plantillas:Plantilla[];historial:Historial[];sugerencias:string[]}
 const FORMATOS: {id:Formato;nombre:string}[]=[{id:'pdf',nombre:'PDF'},{id:'xlsx',nombre:'Excel'},{id:'docx',nombre:'Word'}]
 
-export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',soloHistorial=false,modo='completo'}:{detalle:Detalle;raiz?:string;soloHistorial?:boolean;modo?:'completo'|'disenar'|'usar'}) {
+export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',soloHistorial=false,modo='completo',plantillaInicial,onGuardar}:{detalle:Detalle;raiz?:string;soloHistorial?:boolean;modo?:'completo'|'disenar'|'usar';plantillaInicial?:Plantilla;onGuardar?:(p:Plantilla)=>void}) {
   const editar=modo!=='usar'
   const enviar=modo!=='disenar'
   const base=raiz+'/'+detalle.id+'/reportes'
   const campos=detalle.secciones.flatMap(s=>s.campos)
   const [seleccion,setSeleccion]=useState<string[]>([])
+  const [columnas,setColumnas]=useState<string[]>(COLUMNAS_DEFAULT)
   const [nombre,setNombre]=useState('Reporte cliente')
   const [titulo,setTitulo]=useState('Reporte de servicio ACMA')
   const [color,setColor]=useState('#92203b')
@@ -33,17 +36,18 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
   const [confirmar,setConfirmar]=useState(false)
   async function cargar(){setDatos(await api<Datos>(base))}
   useEffect(()=>{cargar().catch(e=>setAviso(mensajeDeError(e)))},[base])
-  useEffect(()=>{setConfirmar(false)},[seleccion,nombre,titulo,color,portada,evidencias,plantilla,formatos,destino,asunto,mensaje])
-  const diseno={nombre,titulo,color,portada,evidencias,campos:seleccion,plantilla_id:plantilla||null}
+  useEffect(()=>{setConfirmar(false)},[seleccion,nombre,titulo,color,portada,evidencias,plantilla,formatos,destino,asunto,mensaje,columnas])
+  const diseno={nombre,titulo,color,portada,evidencias,columnas,campos:seleccion,plantilla_id:plantilla||null}
   const listo=seleccion.length>0&&!!nombre.trim()&&!!titulo.trim()&&(editar||!!plantilla)
   async function ejecutar(fn:()=>Promise<void>){setOcupado(true);setAviso('');try{await fn()}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
   const disponibles=new Set(campos.map(c=>c.clave))
   const elegidos=seleccion.map(k=>campos.find(c=>c.clave===k)).filter((c):c is typeof campos[number]=>!!c)
   const [faltantes,setFaltantes]=useState(0)
   function aplicar(p:Plantilla){
-    setPlantilla(p.id);setNombre(p.nombre);setTitulo(p.titulo);setColor(p.color);setPortada(p.portada);setEvidencias(p.evidencias)
+    setPlantilla(p.id);setNombre(p.nombre);setTitulo(p.titulo);setColor(p.color);setPortada(p.portada);setEvidencias(p.evidencias);setColumnas(p.columnas??COLUMNAS_DEFAULT)
     setSeleccion(p.campos.filter(k=>disponibles.has(k)));setFaltantes(p.campos.filter(k=>!disponibles.has(k)).length)
   }
+  useEffect(()=>{if(plantillaInicial){aplicar(plantillaInicial);setVista(true)}},[plantillaInicial?.id,detalle.id])
   const compatible=editar||faltantes===0
   function mover(i:number,d:number){
     setSeleccion(prev=>{const arr=[...prev],j=i+d;if(j<0||j>=arr.length)return prev;[arr[i],arr[j]]=[arr[j]!,arr[i]!];return arr})
@@ -66,9 +70,9 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
     <div className={editar?"grid gap-4 lg:grid-cols-2":"grid gap-4"}>
       <div className="space-y-3 rounded-xl border p-4">
         <h5 className="font-semibold">1. Diseño y versión</h5>
-        <label className="block text-sm">Diseños guardados<select className="mt-1 block w-full rounded-lg border p-2" value={plantilla} onChange={e=>{const p=datos?.plantillas.find(x=>x.id===e.target.value);if(p)aplicar(p);else{setPlantilla('');setFaltantes(0)}}}><option value="">{editar?'Nuevo diseño':'Selecciona un diseño guardado'}</option>{datos?.plantillas.map(p=><option key={p.id} value={p.id}>{p.nombre} · V{p.version}</option>)}</select></label>
+        <label className="block text-sm">Diseños guardados<select disabled={!!plantillaInicial&&!editar} className="mt-1 block w-full rounded-lg border p-2" value={plantilla} onChange={e=>{const p=datos?.plantillas.find(x=>x.id===e.target.value);if(p)aplicar(p);else{setPlantilla('');setFaltantes(0)}}}><option value="">{editar?'Nuevo diseño':'Selecciona un diseño guardado'}</option>{(plantillaInicial&&!editar?[plantillaInicial]:datos?.plantillas)?.map(p=><option key={p.id} value={p.id}>{p.nombre} · V{p.version}</option>)}</select></label>
         {faltantes>0&&<Aviso>{faltantes} campos de este diseño no existen en la captura actual. {editar?'Revisa la selección; la versión anterior permanece guardada.':'Elige otro diseño o crea una nueva versión compatible en el Diseñador.'}</Aviso>}
-        {!editar&&datos&&!datos.plantillas.length&&<Aviso>No hay diseños guardados compatibles. Abre el modo Diseñador de reportes y selecciona este folio para crear uno.</Aviso>}
+        {!editar&&!plantillaInicial&&datos&&!datos.plantillas.length&&<Aviso>No hay diseños guardados compatibles. Abre el modo Diseñador de reportes y selecciona este folio para crear uno.</Aviso>}
         {editar?<>
 
         <Campo etiqueta="Nombre del diseño" value={nombre} onChange={e=>setNombre(e.target.value)} />
@@ -76,7 +80,8 @@ export function ReportePersonalizado({detalle,raiz='/formularios/bitacoras',solo
         <label className="flex items-center justify-between gap-2 text-sm">Color institucional<input type="color" value={color} onChange={e=>setColor(e.target.value)} /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={portada} onChange={e=>setPortada(e.target.checked)}/> Portada separada en PDF</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={evidencias} onChange={e=>setEvidencias(e.target.checked)}/> Incluir fotografías y firmas de campos seleccionados</label>
-        <Boton disabled={ocupado||!listo} onClick={()=>void ejecutar(async()=>{const r=await api<{id:string;version:number}>(base+'/diseno',{metodo:'POST',cuerpo:diseno});await cargar();setPlantilla(r.id);setFaltantes(0);setAviso('Guardado como V'+r.version)})}>Guardar nueva versión</Boton>
+        {modo==='disenar'&&<div className="space-y-2 rounded-lg border p-3"><h6 className="font-semibold text-sm">Columnas generales del histórico</h6><p className="text-xs text-slate-500">Los campos del formulario seleccionados a la derecha se agregarán a estas columnas. Los documentos conservan sus datos de identificación.</p><div className="grid gap-2 sm:grid-cols-2">{COLUMNAS_HISTORICO.map(c=><label key={c.id} className="flex gap-2 items-center text-sm"><input type="checkbox" checked={columnas.includes(c.id)} onChange={e=>setColumnas(v=>e.target.checked?[...v,c.id]:v.filter(x=>x!==c.id))}/>{c.nombre}</label>)}</div></div>}
+        <Boton disabled={ocupado||!listo} onClick={()=>void ejecutar(async()=>{const r=await api<{id:string;version:number}>(base+'/diseno',{metodo:'POST',cuerpo:diseno});if(onGuardar){onGuardar({...diseno,id:r.id,version:r.version,nombre:nombre.trim(),titulo:titulo.trim(),etiquetas:Object.fromEntries(elegidos.map(c=>[c.clave,c.etiqueta]))});return}await cargar();setPlantilla(r.id);setFaltantes(0);setAviso('Guardado como V'+r.version)})}>{onGuardar?'Guardar diseño y visualizar folios':'Guardar nueva versión'}</Boton>
         </>:plantilla&&<div className="text-sm space-y-1"><p><b>{nombre}</b> · {seleccion.length} campos</p><p>{titulo}</p><p>{evidencias?'Incluye evidencias':'Sin evidencias'}</p></div>}
       </div>
       {editar&&<div className="space-y-3 rounded-xl border p-4">
