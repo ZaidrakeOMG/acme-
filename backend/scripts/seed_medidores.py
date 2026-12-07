@@ -126,7 +126,9 @@ async def sembrar_medidores(db) -> bool:
         tipos_equipo[nombre] = te
     await db.flush()
 
-    hoy = date.today()
+    # El historial demo debe terminar antes de la lectura anómala y nunca en el futuro,
+    # incluso si CI corre antes de las 07:00 UTC.
+    hoy = (datetime.now(UTC) - timedelta(days=1)).date()
     inicio = hoy - timedelta(days=DIAS_HISTORIA)
     equipos: dict[str, Equipo] = {}
     medidores: dict[str, EquipoMedidor] = {}

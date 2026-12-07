@@ -7,6 +7,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'captura_android.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -175,7 +177,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
         'window.__acmaGpsNativoDisponible = true;'
-        'window.__acmaAppVersion = "0.1.9";',
+        'window.__acmaAppVersion = "0.1.10";',
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
@@ -286,6 +288,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
     // Adjunta el selector nativo de archivos para evidencias y documentos.
     if (controller.platform is AndroidWebViewController) {
       final android = controller.platform as AndroidWebViewController;
+      unawaited(android.setMediaPlaybackRequiresUserGesture(false));
       // Cámara y GPS se piden solo para el sitio ACMA y por solicitud real.
       unawaited(android.setOnPlatformPermissionRequest((solicitud) {
         unawaited(() async {
@@ -327,15 +330,35 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       unawaited(android.setAllowFileAccess(true));
       unawaited(android.setAllowContentAccess(true));
       unawaited(android.setOnShowFileSelector((parametros) async {
-        final elegidos = await FilePicker.pickFiles(
-          type: FileType.any,
-        );
-        if (elegidos.isEmpty) return <String>[];
-        final archivos = parametros.mode == FileSelectorMode.openMultiple
-            ? elegidos
-            : elegidos.take(1);
-        return archivos.where((archivo) => archivo.path != null)
-            .map((archivo) => Uri.file(archivo.path!).toString()).toList();
+        final pagina = Uri.tryParse(await controller.currentUrl() ?? '');
+        if (pagina == null || !ConfiguracionAcma.mismoOrigen(origen, pagina)) {
+          return <String>[];
+        }
+        try {
+          if (usarCamaraNativa(parametros.isCaptureEnabled, parametros.acceptTypes)) {
+            final permiso = await Permission.camera.request();
+            if (!permiso.isGranted) return <String>[];
+            final foto = await ImagePicker().pickImage(source: ImageSource.camera);
+            final actual = Uri.tryParse(await controller.currentUrl() ?? '');
+            if (foto == null || actual == null || !ConfiguracionAcma.mismoOrigen(origen, actual)) {
+              return <String>[];
+            }
+            return [Uri.file(foto.path).toString()];
+          }
+          final multiple = parametros.mode == FileSelectorMode.openMultiple;
+          final elegidos = await FilePicker.pickFiles(
+            type: FileType.any,
+            allowMultiple: multiple,
+          );
+          final actual = Uri.tryParse(await controller.currentUrl() ?? '');
+          if (actual == null || !ConfiguracionAcma.mismoOrigen(origen, actual)) return <String>[];
+          final archivos = multiple ? elegidos : elegidos.take(1);
+          return archivos.where((archivo) => archivo.path != null)
+              .map((archivo) => Uri.file(archivo.path!).toString()).toList();
+        } catch (_) {
+          // Una cancelación o fallo nativo no debe bloquear el formulario.
+          return <String>[];
+        }
       }));
     }
     setState(() {
