@@ -68,6 +68,7 @@ describe('ACMA 0.1.7 · permiso persistente y privacidad de ubicación', () => {
     localStorage.setItem(claveConsentimientoGps(ID), '1')
     const { getCurrentPosition, requestPermission } = simularGps()
     const llamadas = entrar('/mi-ubicacion')
+    expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument()
     await waitFor(() => expect(llamadas.some(x => x.clave === 'POST /api/mi-ubicacion/iniciar')).toBe(true))
     expect(getCurrentPosition).toHaveBeenCalled()
     expect(requestPermission).not.toHaveBeenCalled()
