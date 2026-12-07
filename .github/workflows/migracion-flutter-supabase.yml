@@ -71,6 +71,9 @@ jobs:
               frontend/src/pages/formularios/BitacorasFolios.tsx|\
               frontend/src/hooks/useRecurso.ts|\
               frontend/src/components/formularios/Renderizador.tsx|\
+              frontend/src/components/formularios/campos/basicos.tsx|\
+              frontend/src/components/formularios/campos/geolocalizacion.tsx|\
+              frontend/src/pages/formularios/ReportePersonalizado.tsx|\
               frontend/src/pages/formularios/GoogleDrivePanel.tsx|\
               frontend/src/pages/auth/Particulas.tsx|\
               frontend/src/pages/folios/comunes.tsx|\
