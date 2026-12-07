@@ -546,7 +546,7 @@ async def tema_del_usuario(db: AsyncSession, usuario: Usuario) -> dict:
         p = await db.get(Prestador, prestador_id)
         if p:
             return {"color_primario": p.color_primario, "color_acento": p.color_acento, "prestador": p.razon_social}
-    return {"color_primario": "#1C3D8F", "color_acento": "#A2C62B", "prestador": None}
+    return {"color_primario": "#AC1833", "color_acento": "#DA425A", "prestador": None}
 
 
 def perfil(usuario: Usuario) -> dict:

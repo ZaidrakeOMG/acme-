@@ -92,6 +92,13 @@ describe('RoleHub', () => {
     expect(screen.getByText(/Tu rol requiere verificación en dos pasos/)).toBeInTheDocument()
   })
 
+  it('reemplaza la pareja institucional histórica por rojo, incluso en perfiles existentes', async () => {
+    await entrarComo('superadmin')
+    await screen.findByRole('heading', { name: /Hola/ })
+    expect(document.documentElement.style.getPropertyValue('--color-primario')).toBe('#AC1833')
+    expect(document.documentElement.style.getPropertyValue('--color-acento')).toBe('#DA425A')
+  })
+
   it('aplica el color primario del prestador', async () => {
     await entrarComo('despachador', { tema: { color_primario: '#123456', color_acento: '#ABCDEF', prestador: 'Otro' } })
     await screen.findByRole('heading', { name: /Hola/ })

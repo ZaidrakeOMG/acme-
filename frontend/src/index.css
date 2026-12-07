@@ -560,3 +560,28 @@ html[data-acma-tema="oscuro"] .acma-hub-tab[aria-pressed=true] { color: #ffb2c5;
   .acma-hub-moviendo .acma-hub-traza { animation: acma-hub-flujo-visible 2s linear infinite; }
   .acma-hub-moviendo .acma-hub-flotante { animation: acma-hub-flotar 3.8s ease-in-out infinite alternate; }
 }
+
+
+/* Marca coherente también fuera del inicio. Los colores semánticos de estados,
+   mapas, gráficas y avisos conservan su significado. */
+.acma-acceso-rapido:focus-visible { outline-color: var(--color-primario); }
+::selection { background: #f8d7de; color: #680e21; }
+.acma-filtro-busqueda:focus-within { box-shadow: 0 0 0 3px rgb(172 24 51 / 12%); }
+.acma-encabezado-modulo { padding-left: .85rem; border-left: 3px solid var(--color-primario); }
+.acma-encabezado-modulo h1 { color: var(--acma-ink); }
+.acma-nav-enlace { transition: background-color .18s, color .18s, box-shadow .18s; }
+.acma-nav-icono { transition: transform .2s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .acma-nav-enlace:hover .acma-nav-icono { transform: translateX(2px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .acma-encabezado-modulo { animation: acma-apertura-modulo .32s ease-out both; }
+  .acma-contenido .acma-tabla tbody tr { transition: background-color .18s; }
+}
+@keyframes acma-apertura-modulo {
+  from { opacity: .6; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acma-nav-icono { transition: none; transform: none !important; }
+}
