@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { mensajeDeError } from '../../../services/api'
-import { descargarEvidencia, eliminarEvidencia, subirEvidencia } from '../../../services/formularios/respuestas'
+import { descargarEvidencia, descargarMiniaturaEvidencia, eliminarEvidencia, subirEvidencia } from '../../../services/formularios/respuestas'
 import type { Campo, Evidencia } from '../../../types/formularios'
 import type { PropsCampo } from './basicos'
 
@@ -281,13 +281,35 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
 
 function MiniaturaEvidencia({ evidencia, respuestaId }: { evidencia: Evidencia; respuestaId: string }) {
   const [url, setUrl] = useState<string | null>(null)
+  const [visible, setVisible] = useState(false)
+  const [fallo, setFallo] = useState(false)
+  const [intento, setIntento] = useState(0)
+  const contenedor = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    const nodo = contenedor.current
+    if (!nodo || typeof IntersectionObserver === 'undefined') { setVisible(true); return }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { setVisible(true); observer.disconnect() }
+    }, { rootMargin: '120px' })
+    observer.observe(nodo)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!visible) return
     let activo = true
     let objeto: string | null = null
-    descargarEvidencia(respuestaId, evidencia.id).then((b) => { if (activo) { objeto = URL.createObjectURL(b); setUrl(objeto) } }).catch(() => setUrl(null))
+    setUrl(null)
+    setFallo(false)
+    const cargar = intento ? descargarEvidencia : descargarMiniaturaEvidencia
+    cargar(respuestaId, evidencia.id).then(b => {
+      if (activo) { objeto = URL.createObjectURL(b); setUrl(objeto) }
+    }).catch(() => { if (activo) setFallo(true) })
     return () => { activo = false; if (objeto) URL.revokeObjectURL(objeto) }
-  }, [respuestaId, evidencia.id])
-  return url ? <img src={url} alt={evidencia.etiqueta ?? evidencia.nombre_original} className="h-20 w-20 rounded object-cover" /> : <div className="h-20 w-20 rounded bg-slate-200" />
+  }, [respuestaId, evidencia.id, visible, intento])
+  return <div ref={contenedor} className="h-20 w-20 rounded bg-slate-200">
+    {url ? <img src={url} loading="lazy" decoding="async" alt={evidencia.etiqueta ?? evidencia.nombre_original} className="h-20 w-20 rounded object-cover" />
+      : fallo ? <button type="button" onClick={()=>setIntento(x=>x+1)} className="h-full w-full p-1 text-xs text-slate-700">Ver original</button> : null}
+  </div>
 }
 
 /** Lienzo de anotación sobre una imagen: trazos, flechas y círculos. El original no se toca; se guarda la compuesta aparte. */
