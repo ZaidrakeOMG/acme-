@@ -64,7 +64,7 @@ async def respaldar(db,g,root,tipo,uid):
     sub=await g.carpeta("REP-"+str(uid)+" - "+gsvc.nombre_seguro(envio["destinatario"]),"envio-"+str(uid),folder["id"])
     contenido=await run_in_threadpool(obtener_almacenamiento().leer,envio["archivo_key"])
     formato=envio["diseno"].get("formato","pdf")
-    await archivo(g,sub["id"],"REP-"+str(uid)+"."+formato,"reporte-"+str(uid),formatos_reporte.MIMES[formato],contenido
+    await archivo(g,sub["id"],"REP-"+str(uid)+"."+formato,"reporte-"+str(uid),formatos_reporte.MIMES[formato],contenido)
     u=await db.get(Usuario,envio["actor_id"])
     data={"id":"REP-"+str(uid),"folio":d.get("folio"),"respuesta":str(rid),"tecnico":d["tecnico"],
           "enviado_por":u.nombre if u else str(envio["actor_id"]),"actor_id":str(envio["actor_id"]),
