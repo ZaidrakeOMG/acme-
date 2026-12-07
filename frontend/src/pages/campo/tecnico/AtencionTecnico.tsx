@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ChatFolio } from '../../../components/chat/ChatFolio'
+import { SolicitarCancelacion } from '../../formularios/Cancelaciones'
 import { Renderizador } from '../../../components/formularios/Renderizador'
 import { Aviso, Boton, Insignia, Selector } from '../../../components/ui'
 import { useAuth } from '../../../contexts/AuthContext'
@@ -234,7 +235,7 @@ export function AtencionTecnico() {
           {respuesta.estado !== 'enviado' && <Boton className="mt-3 min-h-12 w-full text-base" onClick={() => void enviarAtencion()}>Enviar formulario de atención</Boton>}
         </div>
       )}
-      {d.formulario_atencion && <Aviso tipo="exito">Formulario de atención vinculado ({d.formulario_atencion.formulario_nombre}).</Aviso>}
+      {d.formulario_atencion && <><Aviso tipo="exito">Formulario de atención vinculado ({d.formulario_atencion.formulario_nombre}).</Aviso>{enLinea&&<SolicitarCancelacion rid={d.formulario_atencion.respuesta_id}/>}</>}
 
       {['en_ejecucion', 'pendiente_refaccion'].includes(f.estado) && <GastoCajaChica folioId={f.id} alRegistrar={cargar} />}
 

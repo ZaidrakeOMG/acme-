@@ -8,7 +8,7 @@ import { api, descargar, mensajeDeError } from '../../services/api'
 import { abrirBlob } from '../../services/minutas'
 
 type Ficha = { id: string; formulario: string; tecnico: string; unidad: string; codigo_unidad: string; enviado_at: string; referencia: string }
-type Detalle = Ficha & { folio: string; version: number; secciones: { titulo: string; campos: { clave: string; etiqueta: string; valor: string; evidencias: { nombre: string; tipo: string; etiqueta: string }[] }[] }[] }
+type Detalle = Ficha & { estado_cancelacion?: string; corrige?: string; folio: string; version: number; secciones: { titulo: string; campos: { clave: string; etiqueta: string; valor: string; evidencias: { nombre: string; tipo: string; etiqueta: string }[] }[] }[] }
 type Listado = { filas: Ficha[]; total: number; pagina: number; limite: number }
 const fecha = (v: string) => new Date(v).toLocaleString('es-MX', { timeZone: 'America/Monterrey' })
 
@@ -112,6 +112,8 @@ export function Bitacoras() {
             {c.evidencias.map((e,k) => <p key={k} className="text-xs text-slate-600">{e.tipo}: {e.etiqueta || e.nombre}</p>)}
           </div>)}
         </section>)}
+        {detalle.estado_cancelacion && <Aviso>Cancelación: {detalle.estado_cancelacion}. Se conserva el documento original.</Aviso>}
+        {detalle.corrige && <p className="text-xs break-all">Corrige: {detalle.corrige}</p>}
         <ReportePersonalizado key={detalle.id} detalle={detalle} />
         {aviso && <Aviso>{aviso}</Aviso>}
         <div className="space-y-2 border-t border-slate-200 pt-3">

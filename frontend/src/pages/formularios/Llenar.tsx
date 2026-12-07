@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { SolicitarCancelacion } from './Cancelaciones'
 import { Renderizador } from '../../components/formularios/Renderizador'
 import { Aviso, Boton, Encabezado, Insignia, Modal } from '../../components/ui'
 import { syncEngine } from '../../services/syncEngine'
@@ -42,6 +43,10 @@ export function Llenar() {
         api<Calidad>('/formularios/calidad-foto-defaults').then(setCalidad).catch(() => setCalidad(null))
         const existente = params.get('respuesta')
         const r = existente ? await obtenerRespuesta(existente, params.get('mias') === 'true') : await crearRespuesta(f.id, params.get('origen') ?? 'independiente', contexto, params.get('referencia'))
+        if (existente && r.numero_version !== f.numero_version_publicada) {
+          const esquema = await api<Formulario['esquema_json']>('/formularios/respuestas/'+r.id+'/esquema')
+          setFormulario({...f,esquema_json:esquema})
+        }
         setRespuesta(r)
         setValores(r.respuestas_json)
         const ev = await obtenerEvidencias(r.id)
@@ -51,7 +56,7 @@ export function Llenar() {
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formularioId])
+  }, [formularioId, params.get('respuesta')])
 
   function cambiar(nuevos: Record<string, unknown>) {
     setValores(nuevos)
@@ -136,6 +141,7 @@ export function Llenar() {
                       respuestaId={respuesta.id} evidencias={evidencias} onEvidencias={(k, l) => setEvidencias((e) => ({ ...e, [k]: l }))}
                       soloLectura={enviado || enviando} mostrarErrores={mostrarErrores} iniciadoAt={new Date(respuesta.iniciado_at)} calidadDefaults={calidad} />
       </div>
+      {enviado && !respuesta.pendiente_sync && <div className="mt-4"><SolicitarCancelacion rid={respuesta.id}/></div>}
       {!enviado && (
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <Boton variante="secundario" disabled={enviando} onClick={() => void guardarYSalir()}>Guardar y salir</Boton>

@@ -1,3 +1,4 @@
+import { MisCorrecciones } from './Cancelaciones'
 import { useEffect, useState } from 'react'
 import { useConexion } from '../../hooks/useConexion'
 import { cargarMisFormularios, type MiFormularioLocal } from '../../services/formularios/respuestas'
@@ -41,6 +42,7 @@ export function MisFormularios() {
         ))}
         {datos && datos.length === 0 && <p className="text-sm text-slate-500">No hay formularios publicados para tu rol.</p>}
       </div>
+      {enLinea && <MisCorrecciones/>}
       {enLinea && enviados.error && <Aviso>{enviados.error}</Aviso>}
       {enLinea && enviados.datos && enviados.datos.length > 0 && (
         <Tarjeta titulo="Enviados en los últimos 7 días">
