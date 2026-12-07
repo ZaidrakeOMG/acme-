@@ -159,52 +159,112 @@ async def detalle(db, actor, rid: UUID, incluir_imagenes: bool = False, incluir_
     meta["corrige"]=r.contexto_json.get("corrige")
     return {**meta, "secciones": secciones_de(version.esquema_json, r.respuestas_json, adjuntos, incluir_vacios)}
 
+# Logo corporativo estático, tomado de frontend/public/icono.svg.
+# SVG de confianza incluido en el código: nunca se admite SVG del usuario ni URL externa.
+LOGO_ACMA = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="250 285 755 690" role="img" aria-label="ACMA"><path d="M640,311 630,308 618,309 608,314 598,325 385,719 414,690 458,652 514,610 551,586 626,444 681,550 737,539 772,535 654,324Z M714,649 790,795 918,795 821,626 772,634Z M649,844 649,948 666,948 666,870 713,927 722,927 768,870 769,948 786,948 786,844 769,844 717,908 666,844Z M273,948 292,949 306,925 309,923 379,923 395,949 414,947 352,845 337,844Z M842,948 861,949 877,923 948,923 964,949 984,948 920,844 906,844Z M488,857 474,873 468,892 471,912 476,922 487,934 513,947 543,949 563,944 582,932 573,921 563,928 548,934 525,935 513,932 500,925 490,915 484,897 486,884 491,875 500,866 511,860 527,856 540,856 554,859 572,870 581,859 578,855 555,845 525,843 507,847Z M912,862 936,900 940,910 885,909Z M344,862 371,907 371,910 316,909Z" fill="#222222" fill-rule="evenodd"/><path d="M973,598 944,582 921,573 886,564 846,559 798,559 747,565 688,578 637,594 591,612 537,638 494,663 466,682 435,706 398,740 365,778 341,814 364,792 399,764 436,739 472,718 541,684 648,642 730,617 771,607 827,597 881,592 921,592Z" fill="#ac092a" fill-rule="evenodd"/></svg>'''
+
 CSS = """
-@page { size: A4; margin: 17mm 17mm 20mm; @bottom-right { content: "ACMA | " counter(page) " / " counter(pages); font-size: 9pt; color: #536579; } }
-body { font: 10.5pt sans-serif; color: #172d47; }
-h1 { font-size: 32pt; margin: 12mm 0 5mm; } h2 { font-size: 15pt; color: #172d47; border-bottom: 2px solid #92203b; padding-bottom: 2mm; break-after: avoid; }
-.marca { color: #92203b; font-size: 18pt; font-weight: bold; letter-spacing: 2pt; }
-.portada { page-break-after: always; padding-top: 22mm; } .sub { color: #536579; font-size: 13pt; margin-bottom: 16mm; }
-.meta { border-top: 1px solid #c7d0dc; padding: 4mm 0; overflow-wrap: anywhere; } .etiqueta { color: #536579; font-size: 9pt; font-weight: bold; }
-.campo { margin: 0 0 4mm; } .valor { margin: 1mm 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.evidencia { break-inside: avoid; margin: 3mm 0 5mm; } img { max-width: 155mm; max-height: 100mm; object-fit: contain; }
-.nota { color: #536579; font-size: 9pt; overflow-wrap: anywhere; }
+@page {
+  size: A4; margin: 15mm 16mm 19mm;
+  @bottom-left { content: "ACMA  /  MANTENIMIENTO"; font: bold 8pt sans-serif; color: #92203b; border-top: .5pt solid #dce1e7; padding-top: 3mm; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt sans-serif; color: #536579; border-top: .5pt solid #dce1e7; padding-top: 3mm; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 10pt sans-serif; line-height: 1.45; color: #243348; }
+.cabecera { display: table; width: 100%; border-bottom: 2pt solid #92203b; padding-bottom: 4mm; margin-bottom: 7mm; }
+.logotipo { display: table-cell; width: 26mm; vertical-align: middle; }
+.logotipo svg { width: 23mm; height: 21mm; }
+.identidad { display: table-cell; padding-left: 4mm; vertical-align: middle; }
+.marca { font-size: 11pt; font-weight: bold; color: #243348; letter-spacing: 1.2pt; }
+.micro { font-size: 8pt; color: #536579; letter-spacing: .8pt; }
+.documento { display: table-cell; text-align: right; vertical-align: middle; font-size: 8pt; color: #536579; }
+.hero { background: #243348; color: white; border-left: 5pt solid #92203b; padding: 8mm; margin-bottom: 5mm; border-radius: 2mm; }
+.hero .micro { color: #e1e6ee; }
+h1 { font-size: 23pt; line-height: 1.18; margin: 2mm 0 2mm; overflow-wrap: anywhere; }
+.sub { font-size: 12pt; margin: 0; color: #e1e6ee; overflow-wrap: anywhere; }
+.folio { background: #f3f5f8; border: .6pt solid #dce1e7; border-radius: 2mm; padding: 4mm 5mm; margin: 0 0 5mm; }
+.folio strong { display: block; font-size: 15pt; color: #92203b; overflow-wrap: anywhere; }
+.metadatos { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 5mm; }
+.metadatos td { width: 50%; vertical-align: top; padding: 3mm 4mm; border: .5pt solid #dce1e7; overflow-wrap: anywhere; }
+.metadatos tr { break-inside: avoid; }
+.etiqueta { font-size: 8pt; font-weight: bold; color: #536579; }
+.meta-valor { font-size: 10pt; color: #243348; margin-top: 1mm; overflow-wrap: anywhere; }
+.portada { break-after: page; }
+.portada .hero { padding: 12mm 8mm; }
+.portada .folio { margin-top: 9mm; }
+.portada .metadatos { margin-top: 6mm; }
+.portada .metadatos td { padding: 4mm; }
+.intro { font-size: 9pt; color: #536579; border-top: .5pt solid #dce1e7; padding-top: 3mm; margin-top: 8mm; }
+h2 { font-size: 14pt; color: #243348; margin: 0 0 4mm; break-after: avoid; }
+.seccion { margin: 0 0 5mm; }
+h3 { margin: 0; font-size: 11pt; color: #243348; background: #edf0f4; border-left: 3pt solid #92203b; padding: 2.5mm 3mm; break-after: avoid; overflow-wrap: anywhere; }
+.campo { display: block; padding: 2mm 3mm; border-bottom: .5pt solid #dce1e7; }
+.fila-datos { display: table; width: 100%; table-layout: fixed; }
+.fila-datos .etiqueta { display: table-cell; width: 40%; padding-right: 3mm; vertical-align: top; overflow-wrap: anywhere; }
+.valor { display: table-cell; width: 60%; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vacio { color: #536579; font-style: italic; }
+.evidencia { break-inside: avoid; margin: 3mm 0 2mm; border: .5pt solid #dce1e7; padding: 3mm; border-radius: 2mm; }
+.evidencia img { display: block; max-width: 145mm; max-height: 85mm; object-fit: contain; margin: 2mm auto; }
+.nota { font-size: 8pt; color: #536579; overflow-wrap: anywhere; margin: 0; }
+.leyenda { color: #536579; font-size: 8pt; margin-top: 3mm; }
 """
 def html_reporte(d):
-    def e(v): return escape(str(v or "—"))
+    def e(v): return escape(str(v if v is not None and v != "" else "—"))
     fecha = datetime.fromisoformat(d["enviado_at"]).astimezone(ZONA).strftime("%d/%m/%Y %H:%M %Z")
-    metadatos = [("Referencia ACMA", d["id"]), ("Formulario", d["formulario"]), ("Técnico", d["tecnico"]),
+    metadatos = [("Formulario", d["formulario"]), ("Técnico", d["tecnico"]),
                  ("Unidad de negocio", d["unidad"]), ("Número de unidad", d["codigo_unidad"]),
-                 ("Folio", d["folio"]), ("Fecha de envío", fecha), ("Versión", d["version"])]
+                 ("Fecha de envío", fecha), ("Versión", d["version"]),
+                 ("Referencia ACMA", d["id"])]
     if d.get("estado_cancelacion"):
         metadatos.append(("Cancelación", d["estado_cancelacion"]))
     if d.get("corrige"):
         metadatos.append(("Corrige referencia", d["corrige"]))
-    cfg=d.get("diseno", {})
-    if cfg.get("nombre"): metadatos.append(("Diseño",cfg["nombre"]))
-    meta = "".join(f'<div class="meta"><div class="etiqueta">{e(k)}</div>{e(v)}</div>' for k,v in metadatos)
+    cfg = d.get("diseno", {})
+    if cfg.get("nombre"):
+        metadatos.append(("Diseño", cfg["nombre"]))
     import re
-    color=cfg.get("color", "#92203b")
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}",color): color="#92203b"
-    css=CSS.replace("#92203b",color)
-    portada='portada' if cfg.get('portada',True) else 'meta'
-    titulo=e(cfg.get('titulo','Bitácora de servicio'))
+    color = cfg.get("color", "#92203b")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color): color = "#92203b"
+    css = CSS.replace("#92203b", color)
+    titulo = e(cfg.get("titulo", "Bitácora de servicio"))
+    meta = ['<table class="metadatos">']
+    for i in range(0, len(metadatos), 2):
+        meta.append("<tr>")
+        for k, v in metadatos[i:i+2]:
+            meta.append(f'<td><div class="etiqueta">{e(k)}</div><div class="meta-valor">{e(v)}</div></td>')
+        if i + 1 == len(metadatos): meta.append("<td></td>")
+        meta.append("</tr>")
+    meta.append("</table>")
+    cabecera = ('<div class="cabecera"><div class="logotipo">'+LOGO_ACMA+'</div>'
+                '<div class="identidad"><div class="marca">ACMA MANTENIMIENTO</div>'
+                '<div class="micro">GESTIÓN DE SERVICIOS</div></div>'
+                '<div class="documento">REPORTE DE SERVICIO<br>REGISTRO DOCUMENTAL</div></div>')
+    portada = 'portada' if cfg.get("portada", True) else 'resumen'
     partes = ['<!doctype html><html lang="es"><head><meta charset="utf-8"><style>'+css+'</style></head><body>',
-              '<section class="'+portada+'"><div class="marca">ACMA MANTENIMIENTO</div><h1>'+titulo+'</h1><div class="sub">'+e(d["formulario"])+'</div>'+meta+'</section>',
-              '<div class="marca">ACMA</div><h2>Información del formulario</h2>']
+              '<section class="'+portada+'">'+cabecera,
+              '<div class="hero"><div class="micro">DOCUMENTACIÓN DE MANTENIMIENTO</div><h1>'+titulo+'</h1><p class="sub">'+e(d["formulario"])+'</p></div>',
+              '<div class="folio"><div class="etiqueta">FOLIO DE SERVICIO</div><strong>'+e(d.get("folio"))+'</strong></div>',
+              ''.join(meta)]
+    if cfg.get("portada", True):
+        partes.append('<p class="intro">Información registrada en ACMA. Los datos y evidencias de este documento corresponden a los campos seleccionados del formulario.</p>')
+    partes.append('</section>')
+    if cfg.get("portada", True): partes.append(cabecera)
+    partes.append('<h2>Información del formulario</h2>')
     for s in d["secciones"]:
-        partes.append(f'<h2>{e(s["titulo"])}</h2>')
+        partes.append(f'<section class="seccion"><h3>{e(s["titulo"])}</h3>')
         for c in s["campos"]:
-            partes.append(f'<div class="campo"><div class="etiqueta">{e(c["etiqueta"])}</div><p class="valor">{e(c["valor"])}</p>')
+            clase = "valor vacio" if c["valor"] == "Sin respuesta" else "valor"
+            partes.append(f'<div class="campo"><div class="fila-datos"><div class="etiqueta">{e(c["etiqueta"])}</div><div class="{clase}">{e(c["valor"])}</div></div>')
             for a in c["evidencias"]:
                 partes.append(f'<div class="evidencia"><p class="nota">{e(a["tipo"])} · {e(a["etiqueta"] or a["nombre"])}</p>')
-                if a.get("imagen", "") and a["imagen"].startswith("data:image/jpeg;base64,"):
+                if (a.get("imagen") or "").startswith("data:image/jpeg;base64,"):
                     partes.append(f'<img src="{e(a["imagen"])}" alt="Evidencia">')
-                if a["nota"]:
+                if a.get("nota"):
                     partes.append(f'<p class="nota">{e(a["nota"])}</p>')
                 partes.append('</div>')
             partes.append('</div>')
-    partes.append('</body></html>')
+        partes.append('</section>')
+    partes.append("</body></html>")
     return "".join(partes)
 
 def pdf_reporte(d):
