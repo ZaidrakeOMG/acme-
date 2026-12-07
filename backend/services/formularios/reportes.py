@@ -7,7 +7,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 from core.errors import ErrorAPI, no_encontrado
-from models.formularios import FormularioRespuesta
+from models.formularios import FormularioRespuesta, FormularioVersion
 from services import auditoria, correo
 from services.almacenamiento import obtener_almacenamiento, dueno_de
 from services.formularios import bitacoras, formatos_reporte
@@ -49,12 +49,12 @@ def scope(r):
 
 FILTRO="formulario_id=:fid AND tenant_id IS NOT DISTINCT FROM :tenant AND prestador_id IS NOT DISTINCT FROM :prestador"
 
-def normalizar(p):
+def normalizar(p, privadas=()):
     p=dict(p)
     datos=p["campos"]
     if isinstance(datos,list):
         datos={"campos":datos,"version":1}
-    return {**p,"campos":datos["campos"],"version":datos.get("version",1),
+    return {**p,"campos":[k for k in datos["campos"] if k not in privadas and not bitacoras.es_gps({"clave":k,"etiqueta":datos.get("etiquetas",{}).get(k,"")})],"version":datos.get("version",1),
         "titulo":datos.get("titulo","Reporte de servicio ACMA"),"color":datos.get("color","#92203b"),
         "portada":datos.get("portada",True),"evidencias":datos.get("evidencias",True),
         "columnas":datos.get("columnas",COLUMNAS_DEFAULT),"etiquetas":datos.get("etiquetas",{})}
@@ -65,6 +65,8 @@ def configuracion(datos):
 
 async def opciones(db, actor, rid):
     _, r = await contexto(db,actor,rid)
+    version = await db.get(FormularioVersion, r.version_id)
+    privadas = bitacoras.claves_gps(version.esquema_json if version else {}, r.respuestas_json)
     plantillas=(await db.execute(text("SELECT id,nombre,campos,creado_at FROM bitacora_diseno_reporte WHERE "+FILTRO+" ORDER BY creado_at DESC LIMIT 100"),scope(r))).mappings().all()
     historial=(await db.execute(text("""SELECT e.id,e.destinatario,e.asunto,e.estado,e.creado_at,e.diseno,u.nombre AS enviado_por
         FROM bitacora_envio_reporte e LEFT JOIN usuarios u ON u.id=e.actor_id WHERE e.respuesta_id=:rid
@@ -74,7 +76,7 @@ async def opciones(db, actor, rid):
         sugerencias=(await db.execute(text("""SELECT DISTINCT destinatario FROM bitacora_envio_reporte
           WHERE tenant_id=:tenant AND prestador_id IS NOT DISTINCT FROM :prestador AND estado='enviada'
           ORDER BY destinatario LIMIT 50"""),{"tenant":r.tenant_id,"prestador":r.prestador_id})).scalars().all()
-    return {"plantillas":[normalizar(x) for x in plantillas],"historial":[dict(x) for x in historial],"sugerencias":list(sugerencias)}
+    return {"plantillas":[normalizar(x, privadas) for x in plantillas],"historial":[dict(x) for x in historial],"sugerencias":list(sugerencias)}
 
 async def guardar(db, actor, rid, datos, request):
     d,r=await contexto(db,actor,rid)
@@ -97,6 +99,11 @@ async def guardar(db, actor, rid, datos, request):
 
 async def documento(db,actor,rid,datos):
     d=await bitacoras.detalle(db,actor,rid,incluir_imagenes=datos.evidencias,incluir_vacios=True)
+    r=await db.get(FormularioRespuesta,rid)
+    version=await db.get(FormularioVersion,r.version_id)
+    privadas=bitacoras.claves_gps(version.esquema_json if version else {},r.respuestas_json)
+    # Las versiones guardadas no se modifican: se excluye GPS al generar nuevos documentos.
+    datos=datos.model_copy(update={"campos":[k for k in datos.campos if k not in privadas and not bitacoras.es_gps({"clave":k})]})
     orden=validar_campos(d,datos)
     secciones=[]
     # Conserva el orden explícito, incluso cuando el usuario intercala secciones.
@@ -112,7 +119,7 @@ async def documento(db,actor,rid,datos):
         r=await db.get(FormularioRespuesta,rid)
         p=(await db.execute(text("SELECT id,nombre,campos FROM bitacora_diseno_reporte WHERE "+FILTRO+" AND id=:id"),{**scope(r),"id":datos.plantilla_id})).mappings().one_or_none()
         if p:
-            p=normalizar(p)
+            p=normalizar(p, privadas)
             # Una variante editada no se identifica falsamente como una versión guardada.
             if all(p[k]==cfg[k] for k in ("nombre","campos","titulo","color","portada","evidencias","columnas")):
                 cfg["version"]=p["version"]

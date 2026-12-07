@@ -8,7 +8,13 @@ interface Geo { lat: number; lng: number; lat_original: number; lng_original: nu
 export function Geolocalizacion({ campo, valor, onChange, soloLectura }: PropsCampo) {
   const cfg = campo.config
   const radio = cfg.radio_ajuste_m ?? 50
-  const geo = (valor as Geo | null) ?? null
+  const raw = valor && typeof valor === 'object' ? valor as Partial<Geo> : null
+  const geo: Geo | null = raw && typeof raw.lat === 'number' && Number.isFinite(raw.lat) &&
+    typeof raw.lng === 'number' && Number.isFinite(raw.lng) ? {
+      lat:raw.lat,lng:raw.lng,lat_original:typeof raw.lat_original==='number'&&Number.isFinite(raw.lat_original)?raw.lat_original:raw.lat,
+      lng_original:typeof raw.lng_original==='number'&&Number.isFinite(raw.lng_original)?raw.lng_original:raw.lng,
+      ajustada:raw.ajustada===true,precision_m:typeof raw.precision_m==='number'?raw.precision_m:null
+    } : null
   const [error, setError] = useState<string | null>(null)
   const [ajustando, setAjustando] = useState(false)
   const [cargando, setCargando] = useState(false)

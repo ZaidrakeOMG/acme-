@@ -56,26 +56,99 @@ async def listar(db, actor, buscar: str, desde: date | None, hasta: date | None,
     return {"filas": [ficha(f) for f in filas], "total": total, "pagina": pagina, "limite": limite}
 
 def texto(valor, campo=None):
-    if valor is None or valor == "":
-        return "Sin respuesta"
-    if isinstance(valor, bool):
-        return "Sí" if valor else "No"
-    if isinstance(valor, (dict, list)):
-        return json.dumps(valor, ensure_ascii=False, indent=2)
-    opciones = ((campo or {}).get("fuente_opciones") or {}).get("opciones", [])
-    for opcion in opciones:
-        if str(opcion.get("valor")) == str(valor):
-            return str(opcion.get("etiqueta", valor))
-    return str(valor)
+    """Representación humana compartida por histórico, vista previa y documentos."""
+    import re
+    campo = campo or {}
+    opciones = (campo.get("fuente_opciones") or {}).get("opciones") or []
+    etiquetas = {str(o["valor"]): str(o.get("etiqueta") or o["valor"])
+                 for o in opciones if isinstance(o, dict) and "valor" in o}
+    tipo = campo.get("tipo")
+    cfg = campo.get("config") or {}
+
+    def etiqueta(v):
+        return etiquetas.get(str(v), str(v))
+
+    def nombre(k):
+        return etiquetas.get(str(k), str(k).replace("_", " ").strip().capitalize())
+
+    def fecha(v):
+        if not isinstance(v, str):
+            return None
+        try:
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                return date.fromisoformat(v).strftime("%d/%m/%Y")
+            if re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", v):
+                dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+                if dt.tzinfo is not None:
+                    dt = dt.astimezone(ZONA)
+                return dt.strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            pass
+        return None
+
+    def representar(v):
+        if v is None or v == "" or v == [] or v == {}:
+            return "Sin respuesta"
+        if isinstance(v, bool):
+            return cfg.get("etiqueta_si" if v else "etiqueta_no") or ("Sí" if v else "No")
+        if isinstance(v, dict):
+            if es_gps({}, v):
+                return "Ubicación registrada internamente"
+            if "valor" in v and "cantidad" in v:
+                return f"{etiqueta(v['valor'])}: {representar(v['cantidad'])}"
+            if isinstance(v.get("texto"), str):
+                return v["texto"]
+            if "evidencias" in v and isinstance(v["evidencias"], int):
+                n = v["evidencias"]
+                return f"{n} evidencia(s) adjunta(s)" if n else "Sin evidencias"
+            if "evidencia_id" in v and tipo in ("firma", "fotografia", "dibujo", "audio", "archivo"):
+                return "Evidencia adjunta"
+            partes = []
+            for k, x in v.items():
+                if str(k).lower() in {"lat", "lng", "lon", "latitude", "longitude", "lat_original", "lng_original", "precision_m", "geolat", "geolng"} or es_gps({"clave": k}, x):
+                    continue
+                partes.append(f"{nombre(k)}: {representar(x)}")
+            return "\n".join(partes) if partes else "Sin respuesta"
+        if isinstance(v, list):
+            if tipo == "slider" and len(v) == 2 and cfg.get("modo_rango"):
+                return f"{representar(v[0])} – {representar(v[1])}"
+            partes = [representar(x) for x in v]
+            return ("\n" if any(isinstance(x, (dict, list)) for x in v) else ", ").join(partes)
+        return etiquetas.get(str(v), fecha(v) or str(v))
+
+    return representar(valor)
+
+def es_gps(campo, valor=None):
+    """GPS es información interna: nunca se publica en bitácoras ni entregables nuevos."""
+    import re
+    clave = str((campo or {}).get("clave", "")).lower()
+    etiqueta = str((campo or {}).get("etiqueta", "")).lower()
+    if (campo or {}).get("tipo") == "geolocalizacion":
+        return True
+    if re.search(r"(^|[_ .-])(gps|geolat|geolng|latitud|longitud|coordenadas|geolocalizaci[oó]n)([_ .-]|$)", clave+" "+etiqueta):
+        return True
+    return isinstance(valor, dict) and (
+        {"lat", "lng"} <= valor.keys() or {"latitude", "longitude"} <= valor.keys()
+        or {"latitud", "longitud"} <= valor.keys()
+    )
+
+def claves_gps(esquema, respuestas=None):
+    respuestas = respuestas or {}
+    campos = {c["clave"]: c for s in (esquema or {}).get("secciones", []) for c in s.get("campos", [])}
+    return {k for k in set(campos) | set(respuestas)
+            if es_gps(campos.get(k, {"clave": k}), respuestas.get(k))}
 
 def secciones_de(esquema, respuestas, evidencias, incluir_vacios=False):
     secciones = []
     conocidos = set()
+    privadas = claves_gps(esquema, respuestas)
     for s in esquema.get("secciones", []):
         campos = []
         for c in s.get("campos", []):
             clave = c["clave"]
             conocidos.add(clave)
+            if clave in privadas:
+                continue
             adjuntos = evidencias.get(clave, [])
             if clave not in respuestas and not adjuntos and (not incluir_vacios or c.get('tipo')=='etiqueta_info'):
                 continue
@@ -83,7 +156,8 @@ def secciones_de(esquema, respuestas, evidencias, incluir_vacios=False):
                            "evidencias": adjuntos})
         if campos:
             secciones.append({"titulo": s["titulo"], "campos": campos})
-    extras = (set(respuestas) | set(evidencias)) - conocidos
+    extras = (set(respuestas) | set(evidencias)) - conocidos - privadas
+    extras = {k for k in extras if not es_gps({"clave": k}, respuestas.get(k))}
     if extras:
         secciones.append({"titulo": "Información adicional", "campos": [
             {"clave": k, "etiqueta": k, "valor": texto(respuestas.get(k)) if k in respuestas else "Evidencia adjunta",

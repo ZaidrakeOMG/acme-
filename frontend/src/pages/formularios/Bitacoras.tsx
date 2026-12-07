@@ -22,6 +22,7 @@ export function Bitacoras() {
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
   const [pagina, setPagina] = useState(1)
+  const [editarReporte,setEditarReporte]=useState(false)
   const [detalle, setDetalle] = useState<Detalle | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState('')
@@ -51,7 +52,7 @@ export function Bitacoras() {
   }
   async function ver(id: string) {
     setOcupado(true); setAviso('')
-    try { setDetalle(await api<Detalle>('/formularios/bitacoras/' + id)) }
+    try { setEditarReporte(false); setDetalle(await api<Detalle>('/formularios/bitacoras/' + id)) }
     catch (e) { setAviso(mensajeDeError(e)) }
     finally { setOcupado(false) }
   }
@@ -114,7 +115,9 @@ export function Bitacoras() {
         </section>)}
         {detalle.estado_cancelacion && <Aviso>Cancelación: {detalle.estado_cancelacion}. Se conserva el documento original.</Aviso>}
         {detalle.corrige && <p className="text-xs break-all">Corrige: {detalle.corrige}</p>}
-        <ReportePersonalizado key={detalle.id} detalle={detalle} />
+        <div className="flex flex-wrap gap-2"><Boton variante="secundario" onClick={()=>setEditarReporte(v=>!v)}>{editarReporte?'Cerrar editor':'Abrir editor de reportes'}</Boton></div>
+        <ReportePersonalizado key={detalle.id+String(editarReporte)} detalle={detalle} modo={editarReporte?'disenar':'usar'} />
+        {!editarReporte&&<ReportePersonalizado key={detalle.id+'historial'} detalle={detalle} soloHistorial />}
         {aviso && <Aviso>{aviso}</Aviso>}
         <div className="space-y-2 border-t border-slate-200 pt-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Documentos</p>

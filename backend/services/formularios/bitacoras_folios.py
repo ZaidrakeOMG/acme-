@@ -49,7 +49,7 @@ async def fuentes(db,actor):
         etiquetas={c["clave"]:c["etiqueta"] for s in esquema.get("secciones",[]) for c in s.get("campos",[])}
         plantillas=[]
         for p in ps:
-            diseno=reportes.normalizar(p)
+            diseno=reportes.normalizar(p,bitacoras.claves_gps(esquema))
             diseno["etiquetas"]={**{k:etiquetas.get(k,k) for k in diseno["campos"]},**diseno["etiquetas"]}
             plantillas.append(diseno)
         salida.append({"id":str(rid),"formulario":nombre,"cliente":cliente,"prestador":prestador,"plantillas":plantillas})
@@ -92,7 +92,10 @@ async def listar(db,actor,buscar,desde,hasta,pagina,limite,plantilla_id=None):
         faltantes=[]
         if plantilla:
             campos={x['clave']:x for s in esquema.get('secciones',[]) for x in s.get('campos',[])}
+            privadas=bitacoras.claves_gps(esquema,r.respuestas_json)
             for clave in plantilla['campos']:
+                if clave in privadas or bitacoras.es_gps({'clave':clave}):
+                    continue
                 n=evidencias.get(r.id,{}).get(clave,0)
                 if clave not in campos and clave not in r.respuestas_json and not n:
                     faltantes.append(clave)
