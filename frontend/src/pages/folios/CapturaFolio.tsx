@@ -36,6 +36,9 @@ export function CapturaFolio({ modoCampo = false }: { modoCampo?: boolean } = {}
   const [unidades, setUnidades] = useState<UnidadNegocio[]>([])
   const [un, setUn] = useState<UnidadNegocio | null>(null)
   const [equipos, setEquipos] = useState<Equipo[] | null>(null)
+  const [avisoEquipos, setAvisoEquipos] = useState<string | null>(null)
+  const [errorEquipos, setErrorEquipos] = useState<string | null>(null)
+  const [recargaEquipos, setRecargaEquipos] = useState(0)
   const [equipoId, setEquipoId] = useState('')
   const [fallas, setFallas] = useState<TipoFalla[]>([])
   const [tipoFallaId, setTipoFallaId] = useState('')
@@ -63,10 +66,36 @@ export function CapturaFolio({ modoCampo = false }: { modoCampo?: boolean } = {}
   // Equipos con contrato activo de la UN elegida (mecanismo preventivo 1 de §6.8.6).
   useEffect(() => {
     setEquipoId(''); setTipoFallaId(''); setDuplicado(null); setFormulario(null); setRespuesta(null)
-    if (!un) { setEquipos(null); return }
-    catalogoCampo<Equipo>('equipos', () => api<Equipo[]>('/catalogos/equipos', { params: { un_id: un.id, con_contrato: true } }))
-      .then((lista) => setEquipos(lista.filter((e) => e.un_id === un.id && e.con_contrato_activo !== false))).catch((e) => setError(mensajeDeError(e)))
-  }, [un])
+    setEquipos(null); setAvisoEquipos(null); setErrorEquipos(null)
+    if (!un) return
+    let vigente = true
+    async function cargar(unidad: UnidadNegocio) {
+      const filtrados = await catalogoCampo<Equipo>('equipos', () => api<Equipo[]>('/catalogos/equipos', { params: { un_id: unidad.id, con_contrato: true } }))
+      if (!vigente) return
+      const elegibles = filtrados.filter((e) => e.un_id === unidad.id && e.estado === 'activo' && e.con_contrato_activo === true)
+      if (elegibles.length) { setEquipos(elegibles); return }
+      if (!syncEngine.enLinea()) {
+        setAvisoEquipos('No hay equipos con contrato vigente en el catálogo local. Conéctate a internet y vuelve a consultar.')
+        setEquipos([])
+        return
+      }
+      // Distingue ausencia de equipos de ausencia de cobertura, sin saltar la regla de contratos.
+      const todos = await api<Equipo[]>('/catalogos/equipos', { params: { un_id: unidad.id, solo_activos: false } })
+      if (!vigente) return
+      const deUnidad = todos.filter((e) => e.un_id === unidad.id)
+      const activos = deUnidad.filter((e) => e.estado === 'activo')
+      const cubiertos = activos.filter((e) => e.con_contrato_activo === true)
+      if (cubiertos.length) { setEquipos(cubiertos); return }
+      setAvisoEquipos(!deUnidad.length
+        ? 'Esta unidad no tiene equipos registrados. Registra o asigna un equipo en el catálogo.'
+        : !activos.length
+          ? 'Esta unidad tiene equipos registrados, pero ninguno está activo. Revisa su estado en el catálogo.'
+          : 'Hay equipos activos, pero ninguno tiene contrato vigente. Revisa la vigencia, la cobertura y la asignación del contrato en Administración.')
+      setEquipos([])
+    }
+    void cargar(un).catch((e) => { if (vigente) setErrorEquipos(mensajeDeError(e)) })
+    return () => { vigente = false }
+  }, [un, recargaEquipos])
 
   const equipo = useMemo(() => equipos?.find((e) => e.id === equipoId) ?? null, [equipos, equipoId])
 
@@ -204,9 +233,12 @@ export function CapturaFolio({ modoCampo = false }: { modoCampo?: boolean } = {}
       {un && (
         <Tarjeta titulo="2. Equipo con contrato activo">
           {guia && <p className="mb-2 text-sm text-slate-600">{guia.equipo}</p>}
-          {equipos === null ? <p className="text-sm text-slate-500">Cargando equipos…</p> : equipos.length === 0 ? (
-            <Aviso>Ningún equipo de esta unidad tiene contrato activo. No es posible capturar un folio; contacta a tu administrador.</Aviso>
-          ) : (
+          {errorEquipos || equipos?.length === 0 ? (
+            <div className="space-y-2">
+              <Aviso>{errorEquipos ? `No se pudieron consultar los equipos: ${errorEquipos}` : avisoEquipos}</Aviso>
+              <Boton variante="secundario" onClick={() => setRecargaEquipos((n) => n + 1)}>Volver a consultar equipos</Boton>
+            </div>
+          ) : equipos === null ? <p className="text-sm text-slate-500">Cargando equipos…</p> : (
             <Selector etiqueta="Equipo" value={equipoId} onChange={(e) => setEquipoId(e.target.value)}
                       opciones={[{ valor: '', texto: 'Elegir equipo…' }, ...equipos.map((e) => ({ valor: e.id, texto: `${e.codigo} · ${e.nombre}` }))]} />
           )}
