@@ -469,3 +469,63 @@ body { background: #f7f7fa; color: var(--acma-ink); }
   .acma-particula { animation: none; }
   .acma-modulo-tarjeta:hover { transform: none; }
 }
+
+
+/* Identidad institucional ACMA: rojo de marca, directorio de trabajo compacto. */
+.acma-sidebar { background: #680e21; }
+.acma-sidebar-cuenta { background: #510b19; }
+.acma-nav-enlace-activo, .acma-nav-enlace-activo:hover { background: rgb(255 255 255 / 13%); box-shadow: inset 3px 0 #ffb1b9; }
+.acma-header { border-top: 3px solid #b21935; }
+.acma-auth-aside { background: #8e142c; }
+.acma-auth-aside::after { background: linear-gradient(90deg, rgb(91 10 27 / 65%), transparent); }
+.acma-auth-particulas { color: #ffe0e4; }
+.acma-hub { --color-primario: #ac1833; --color-acento: #da425a; }
+.acma-hub-portada { background: #9b142e; border: 1px solid #8b1229; border-radius: .65rem; }
+.acma-hub-red { position: absolute; inset: 0 0 0 auto; width: 65%; height: 100%; color: #fff4f6; pointer-events: none; overflow: hidden; }
+.acma-hub-malla { stroke: currentColor; stroke-width: .9; fill: none; opacity: .75; animation: acma-hub-deriva 9s ease-in-out infinite alternate; }
+.acma-hub-malla line { opacity: .32; }
+.acma-hub-nodo { fill: currentColor; stroke: none; transform-box: fill-box; transform-origin: center; animation: acma-hub-luz 3s ease-in-out infinite alternate; }
+.acma-hub-nodo-1 { animation-delay: -.9s; }
+.acma-hub-nodo-2 { animation-delay: -1.8s; }
+.acma-hub-traza { fill: none; stroke: #ffe4e9; stroke-width: 1.5; stroke-dasharray: 35 430; animation: acma-hub-flujo 5s linear infinite; opacity: .9; }
+.acma-hub-traza-2 { animation-delay: -2s; }
+.acma-hub-sombra { position: absolute; inset: 0; background: linear-gradient(90deg,#9b142e 15%,rgb(155 20 46 / 90%) 37%,rgb(155 20 46 / 20%) 75%); pointer-events: none; }
+.acma-hub-accion { background: white; color: #8e142c; border-radius: .4rem; transition: transform .18s, background .18s; }
+.acma-hub-accion:hover { background: #ffedf0; transform: translateY(-2px); }
+.acma-hub-resumen > div { padding-left: 1rem; border-left: 1px solid rgb(255 255 255 / 45%); }
+.acma-hub-motion { color: #fff; font-size: .7rem; text-decoration: underline; text-underline-offset: 3px; opacity: .85; min-height: 28px; }
+.acma-hub-motion:focus-visible { outline-color: white; }
+.acma-hub-pausado :is(.acma-hub-malla,.acma-hub-nodo,.acma-hub-traza) { animation-play-state: paused; }
+.acma-hub-filtros { display: grid; gap: .55rem; border-bottom: 1px solid #d7dce3; }
+.acma-hub-buscar { display: flex; align-items: center; gap: .7rem; padding: 0 .8rem; background: white; border: 1px solid #d7dce3; border-radius: .4rem; max-width: 34rem; }
+.acma-hub-buscar:focus-within { border-color: #b21935; box-shadow: 0 0 0 2px rgb(178 25 53 / 12%); }
+.acma-hub-tab { min-height: 44px; flex-shrink: 0; white-space: nowrap; border-bottom: 2px solid transparent; padding: 0 .25rem; font-size: .82rem; color: #596477; transition: color .18s,border-color .18s; }
+.acma-hub-tab:hover, .acma-hub-tab[aria-pressed=true] { color: #ac1833; border-bottom-color: #ac1833; font-weight: 600; }
+.acma-hub-grupo { border: 1px solid #dce0e5; background: white; border-radius: .5rem; overflow: hidden; }
+.acma-hub-grupo-cabecera { display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-bottom: 1px solid #e3e6ea; background: #fafbfc; }
+.acma-hub-directorio { display: grid; grid-template-columns: minmax(0, 1fr); }
+.acma-hub-modulo { min-width: 0; min-height: 88px; display: flex; align-items: center; gap: .8rem; padding: .9rem 1rem; border-bottom: 1px solid #eceef1; text-decoration: none; transition: background .18s, box-shadow .18s; }
+.acma-hub-modulo:hover { background: #fff5f6; box-shadow: inset 3px 0 #b21935; }
+.acma-hub-modulo:focus-visible { outline-offset: -3px; }
+.acma-hub-icono { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; color: #a71933; background: #fbeef1; border-radius: .4rem; transition: transform .18s,background .18s; }
+.acma-hub-modulo:hover .acma-hub-icono { background: #f5d6de; transform: translateY(-2px); }
+.acma-hub-flecha { color: #9da5b2; transition: transform .18s,color .18s; }
+.acma-hub-modulo:hover .acma-hub-flecha { color: #ac1833; transform: translateX(3px); }
+@media (min-width: 740px) { .acma-hub-directorio { grid-template-columns: repeat(2,minmax(0,1fr)); } .acma-hub-modulo { border-right: 1px solid #eceef1; } }
+@media (min-width: 1280px) { .acma-hub-directorio { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 639px) { .acma-hub-red { width: 100%; opacity: .65; } .acma-hub-sombra { background: linear-gradient(90deg,rgb(155 20 46 / 93%),rgb(155 20 46 / 48%)); } }
+@keyframes acma-hub-deriva { from { transform: translate(-6px,-4px) scale(1.01); } to { transform: translate(9px,7px) scale(1.06); } }
+@keyframes acma-hub-luz { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.35); } }
+@keyframes acma-hub-flujo { from { stroke-dashoffset: 465; } to { stroke-dashoffset: 0; } }
+html[data-acma-tema="oscuro"] .acma-hub { --color-primario: #ff9eb0; }
+html[data-acma-tema="oscuro"] :is(.acma-hub-grupo,.acma-hub-buscar,.acma-hub-grupo-cabecera) { background: var(--acma-superficie); border-color: var(--acma-borde); }
+html[data-acma-tema="oscuro"] :is(.acma-hub-modulo,.acma-hub-filtros) { border-color: var(--acma-borde); }
+html[data-acma-tema="oscuro"] .acma-hub-modulo:hover { background: #382832; }
+html[data-acma-tema="oscuro"] .acma-hub-icono { background: #462737; color: #ffc0d0; }
+html[data-acma-tema="oscuro"] .acma-hub-tab { color: var(--acma-muted); }
+html[data-acma-tema="oscuro"] .acma-hub-tab[aria-pressed=true] { color: #ffb2c5; border-color: #ffb2c5; }
+@media (prefers-reduced-motion: reduce) {
+  .acma-hub :is(.acma-hub-malla,.acma-hub-nodo,.acma-hub-traza) { animation: none; }
+  .acma-hub-motion { display: none; }
+  .acma-hub :is(.acma-hub-accion,.acma-hub-icono,.acma-hub-flecha,.acma-hub-modulo) { transition: none; transform: none; }
+}
