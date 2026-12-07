@@ -14,7 +14,7 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 }
 
 describe('RoleHub', () => {
-  it('el motor mueve los filamentos de forma autónoma y pausa al pasar a segundo plano', async () => {
+  it('el motor mueve las partículas de forma autónoma y pausa al pasar a segundo plano', async () => {
     const { cambiarMovimiento, movimientoActual } = await import('../src/services/temaApariencia')
     expect(movimientoActual()).toBe('animado')
     // El efecto arranca de fábrica incluso si el dispositivo solicita menos movimiento.
@@ -30,7 +30,7 @@ describe('RoleHub', () => {
     try {
       await entrarComo('superadmin')
       const svg = (await screen.findByTestId('portada-interactiva')).querySelector('svg.acma-ondas-ary')!
-      const onda = svg.querySelector('.acma-filamentos')!
+      const onda = svg.querySelector('.acma-polvo-luz')!
       expect(svg).toHaveAttribute('data-movimiento', 'animado')
       avanzar(100)
       const inicio = onda.getAttribute('transform')
@@ -49,7 +49,7 @@ describe('RoleHub', () => {
     }
   })
 
-  it('la portada tiene ondas y luces sin controles manuales, y reacciona al puntero', async () => {
+  it('la portada tiene partículas y luces sin controles manuales, y reacciona al puntero', async () => {
     await entrarComo('superadmin')
     const portada = await screen.findByTestId('portada-interactiva')
     expect(portada.querySelector('svg.acma-ondas-ary')).toHaveAttribute('data-efecto', 'ary-motor-v3')
@@ -65,7 +65,8 @@ describe('RoleHub', () => {
     let pintar: FrameRequestCallback | undefined
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { pintar = cb; return 1 })
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    expect(svg.querySelectorAll('.acma-filamentos path')).toHaveLength(15)
+    expect(svg.querySelectorAll('path, line')).toHaveLength(0)
+    expect(svg.querySelectorAll('[data-punto]')).toHaveLength(76)
     const nodo = svg.querySelector('[data-punto]')!
     const inicial = nodo.getAttribute('r')
     const evento = new Event('pointermove', { bubbles: true })

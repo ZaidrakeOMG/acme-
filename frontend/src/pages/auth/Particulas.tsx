@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { movimientoActual, suscribirMovimiento } from '../../services/temaApariencia'
 
-/** Fondo inspirado en la referencia visual de ARY: filamentos suaves y puntos de luz.
+/** Fondo inspirado en la referencia visual de ARY: partículas flotantes y puntos de luz, sin líneas.
  * Motor SVG con reloj de animación independiente del puntero y del CSS. */
 export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acceso' }) {
   const ref = useRef<SVGSVGElement>(null)
@@ -21,7 +21,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     const zona = svg?.parentElement
     if (!svg || !zona) return
     const luz = svg.querySelector<SVGCircleElement>('[data-luz]')
-    const grupo = svg.querySelector<SVGGElement>('[data-ondas-reactivas]')
+    const grupo = svg.querySelector<SVGGElement>('[data-particulas-reactivas]')
     const puntos = Array.from(svg.querySelectorAll<SVGCircleElement>('[data-punto]'))
     const reducir = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     let frame: number | null = null
@@ -31,15 +31,12 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     let animacion: number | null = null
     let ultimoTiempo = 0
     let tiempo = 0
-    const filamentos = svg.querySelector<SVGGElement>('.acma-filamentos')
     const grupos = Array.from(svg.querySelectorAll<SVGGElement>('.acma-polvo-luz'))
     const activo = () => primerPlano && intersecta && !document.hidden
     const animar = () => movimientoActual() === 'animado' ||
       (movimientoActual() === 'sistema' && !reducir?.matches)
-    function dibujarOndas(t: number) {
+    function dibujarParticulas(t: number) {
       // Atributos SVG, sin keyframes CSS que puedan anular el desplazamiento.
-      filamentos?.setAttribute('transform',
-        'translate(' + (Math.sin(t * .85) * 30).toFixed(2) + ' ' + (Math.sin(t * 1.15) * 22).toFixed(2) + ')')
       grupos.forEach((g,i) => {
         const fase = t * (.7 + i * .14) + i * 2.1
         g.setAttribute('transform', 'translate(' + (Math.sin(fase) * 23).toFixed(2) + ' ' + (Math.cos(fase * .93) * 17).toFixed(2) + ')')
@@ -50,7 +47,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       if (!activo() || !animar()) return
       if (ultimoTiempo) tiempo += Math.min(100, Math.max(0, ahora - ultimoTiempo)) / 1000
       ultimoTiempo = ahora
-      dibujarOndas(tiempo)
+      dibujarParticulas(tiempo)
       animacion = requestAnimationFrame(tick)
     }
     function ajustarAnimacion() {
@@ -63,7 +60,6 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
         cancelAnimationFrame(animacion); animacion = null; ultimoTiempo = 0
       }
       if (!animar()) {
-        filamentos?.removeAttribute('transform')
         grupos.forEach(g => g.removeAttribute('transform'))
       }
     }
@@ -161,35 +157,18 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     data-efecto="ary-motor-v3" viewBox={'0 0 ' + ancho + ' ' + alto} preserveAspectRatio="xMidYMid slice"
     aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id={id + 'onda'} x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0" stopColor="#ffd5dd" stopOpacity=".10" />
-        <stop offset=".48" stopColor="#ffd5dd" stopOpacity=".56" />
-        <stop offset="1" stopColor="#fff5f7" stopOpacity=".80" />
-      </linearGradient>
       <radialGradient id={id + 'luz'}>
         <stop offset="0" stopColor="#fff0f3" stopOpacity=".54" />
         <stop offset=".45" stopColor="#fff0f3" stopOpacity=".22" />
         <stop offset="1" stopColor="#fff0f3" stopOpacity="0" />
       </radialGradient>
     </defs>
-    <g data-ondas-reactivas="">
-      <g className="acma-filamentos" fill="none" stroke={'url(#' + id + 'onda)'} strokeWidth=".8">
-        {Array.from({ length: 15 }, (_, i) => {
-          const t = i / 14
-          const d = 'M ' + (-ancho * .1) + ' ' + (alto * (.88 + t * .26))
-            + ' C ' + (ancho * .2) + ' ' + (alto * (.64 + t * .09))
-            + ', ' + (ancho * .39) + ' ' + (alto * (.94 - t * .28))
-            + ', ' + (ancho * .59) + ' ' + (alto * (.58 + t * .07))
-            + ' S ' + (ancho * .9) + ' ' + (alto * (.02 + t * .92))
-            + ', ' + (ancho * 1.1) + ' ' + (alto * (.24 + t * .95))
-          return <path key={i} d={d} />
-        })}
-      </g>
-    </g>
+    <g data-particulas-reactivas="">
     {Array.from({ length: 3 }, (_, grupo) => <g key={grupo} className={'acma-polvo-luz acma-polvo-' + grupo}>
       {puntos.map((p,i) => i % 3 === grupo ? <circle key={i} data-punto="" data-radio={p.r}
         cx={p.x} cy={p.y} r={p.r} opacity={p.opacidad} fill="#fff6f8" /> : null)}
     </g>)}
+    </g>
     <circle data-luz="" className="acma-ondas-luz" r={variante === 'panel' ? 210 : 140} fill={'url(#' + id + 'luz)'} />
   </svg>
 }
