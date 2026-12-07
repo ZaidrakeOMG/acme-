@@ -80,6 +80,7 @@ export function Renderizador({ esquema, respuestas, onChange, contexto, respuest
 
   // Cascada: al cambiar el padre se limpia el valor del hijo.
   useEffect(() => {
+    if (soloLectura) { anteriores.current = respuestas; return }
     const cambios: Record<string, unknown> = {}
     for (const campo of camposDe(esquema)) {
       const f = campo.fuente_opciones
@@ -90,7 +91,7 @@ export function Renderizador({ esquema, respuestas, onChange, contexto, respuest
     anteriores.current = respuestas
     if (Object.keys(cambios).length) onChange({ ...respuestas, ...cambios })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [respuestas])
+  }, [respuestas, soloLectura])
 
   const cambiar = (clave: string, v: unknown) => onChange({ ...respuestas, [clave]: v })
 
@@ -109,6 +110,7 @@ export function Renderizador({ esquema, respuestas, onChange, contexto, respuest
               const error = mostrarErrores ? erroresPorCampo[campo.clave] : undefined
               const props: PropsCampo = { campo, valor: respuestas[campo.clave], onChange: (v) => cambiar(campo.clave, v), opciones: opciones[campo.clave]?.opciones, aviso: opciones[campo.clave]?.aviso, soloLectura, calculado: TIPOS_CALCULADOS.has(campo.tipo) ? salida[campo.clave] : undefined }
               const Evid = EVIDENCIA[campo.tipo as keyof typeof EVIDENCIA]
+              const Componente = COMPONENTES[campo.tipo] ?? Texto
               return (
                 <div key={campo.clave} data-testid={`campo-${campo.clave}`} className={`rounded-lg ${error ? 'ring-2 ring-red-300 ring-offset-4' : ''}`}>
                   {campo.tipo !== 'etiqueta_info' && (
@@ -119,7 +121,7 @@ export function Renderizador({ esquema, respuestas, onChange, contexto, respuest
                   {campo.ayuda && <p className="mb-1 text-xs text-slate-500">{campo.ayuda}</p>}
                   {Evid
                     ? <Evid {...props} respuestaId={respuestaId} evidencias={evidencias[campo.clave] ?? []} onEvidencias={(l) => onEvidencias?.(campo.clave, l)} calidadDefaults={calidadDefaults} todas={evidencias} />
-                    : (COMPONENTES[campo.tipo] ?? Texto)(props)}
+                    : <Componente {...props} />}
                   {error && <p className="mt-1 text-xs text-red-700" role="alert">{error}</p>}
                 </div>
               )
