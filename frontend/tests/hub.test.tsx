@@ -15,8 +15,13 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 
 describe('RoleHub', () => {
   it('el motor mueve los filamentos de forma autónoma y pausa al pasar a segundo plano', async () => {
-    const { cambiarMovimiento } = await import('../src/services/temaApariencia')
-    cambiarMovimiento('animado')
+    const { cambiarMovimiento, movimientoActual } = await import('../src/services/temaApariencia')
+    expect(movimientoActual()).toBe('animado')
+    // El efecto arranca de fábrica incluso si el dispositivo solicita menos movimiento.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'), media: query,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }))
     let siguiente = 0
     const frames = new Map<number, FrameRequestCallback>()
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.set(++siguiente, cb); return siguiente })
@@ -39,7 +44,7 @@ describe('RoleHub', () => {
       window.dispatchEvent(new Event('acma:resume'))
       expect(svg).toHaveAttribute('data-movimiento', 'animado')
     } finally {
-      cambiarMovimiento('sistema')
+      cambiarMovimiento('animado')
       raf.mockRestore(); cancel.mockRestore()
     }
   })
