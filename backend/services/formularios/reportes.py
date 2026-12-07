@@ -13,6 +13,8 @@ from services.almacenamiento import obtener_almacenamiento, dueno_de
 from services.formularios import bitacoras, formatos_reporte
 
 Formato = Literal["pdf","xlsx","docx"]
+Columna = Literal["folio","tecnico","cliente","unidad","estado_envio","enviado_at","formulario","asignatario","referencia"]
+COLUMNAS_DEFAULT = ["folio","tecnico","cliente","unidad","estado_envio"]
 
 class Diseno(BaseModel):
     nombre: str = Field(min_length=1, max_length=100)
@@ -22,6 +24,7 @@ class Diseno(BaseModel):
     portada: bool = True
     evidencias: bool = True
     plantilla_id: UUID | None = None
+    columnas: list[Columna] = Field(default_factory=lambda: list(COLUMNAS_DEFAULT),max_length=9)
 
 class Envio(Diseno):
     destinatarios: list[EmailStr] = Field(min_length=1, max_length=10)
@@ -30,7 +33,7 @@ class Envio(Diseno):
     formatos: list[Formato] = Field(default_factory=lambda:["pdf"],min_length=1,max_length=3)
 
 async def contexto(db, actor, rid: UUID):
-    d = await bitacoras.detalle(db, actor, rid)
+    d = await bitacoras.detalle(db, actor, rid, incluir_vacios=True)
     r = await db.get(FormularioRespuesta, rid)
     return d, r
 
@@ -53,11 +56,12 @@ def normalizar(p):
         datos={"campos":datos,"version":1}
     return {**p,"campos":datos["campos"],"version":datos.get("version",1),
         "titulo":datos.get("titulo","Reporte de servicio ACMA"),"color":datos.get("color","#92203b"),
-        "portada":datos.get("portada",True),"evidencias":datos.get("evidencias",True)}
+        "portada":datos.get("portada",True),"evidencias":datos.get("evidencias",True),
+        "columnas":datos.get("columnas",COLUMNAS_DEFAULT),"etiquetas":datos.get("etiquetas",{})}
 
 def configuracion(datos):
     return {"campos":list(dict.fromkeys(datos.campos)),"titulo":datos.titulo.strip(),
-        "color":datos.color,"portada":datos.portada,"evidencias":datos.evidencias}
+        "color":datos.color,"portada":datos.portada,"evidencias":datos.evidencias,"columnas":list(dict.fromkeys(datos.columnas))}
 
 async def opciones(db, actor, rid):
     _, r = await contexto(db,actor,rid)
@@ -83,7 +87,7 @@ async def guardar(db, actor, rid, datos, request):
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:clave))"),{"clave":f"{r.formulario_id}/{r.tenant_id}/{r.prestador_id}/{nombre.lower()}"})
     anteriores=(await db.execute(text("SELECT campos FROM bitacora_diseno_reporte WHERE "+FILTRO+" AND lower(nombre)=lower(:nombre)"),params)).scalars().all()
     version=max([len(anteriores)]+[x.get("version",1) for x in anteriores if isinstance(x,dict)])+1
-    cfg={**configuracion(datos),"version":version}
+    cfg={**configuracion(datos),"version":version,"etiquetas":{c["clave"]:c["etiqueta"] for s in d["secciones"] for c in s["campos"] if c["clave"] in datos.campos}}
     pid=(await db.execute(text("""INSERT INTO bitacora_diseno_reporte(formulario_id,tenant_id,prestador_id,nombre,campos,creado_por)
         VALUES(:fid,:tenant,:prestador,:nombre,CAST(:campos AS jsonb),:actor) RETURNING id"""),
         {**params,"campos":json.dumps(cfg),"actor":actor.id})).scalar_one()
@@ -92,7 +96,7 @@ async def guardar(db, actor, rid, datos, request):
     return {"mensaje":"Diseño guardado","id":pid,"version":version}
 
 async def documento(db,actor,rid,datos):
-    d=await bitacoras.detalle(db,actor,rid,incluir_imagenes=datos.evidencias)
+    d=await bitacoras.detalle(db,actor,rid,incluir_imagenes=datos.evidencias,incluir_vacios=True)
     orden=validar_campos(d,datos)
     secciones=[]
     # Conserva el orden explícito, incluso cuando el usuario intercala secciones.
@@ -110,7 +114,7 @@ async def documento(db,actor,rid,datos):
         if p:
             p=normalizar(p)
             # Una variante editada no se identifica falsamente como una versión guardada.
-            if all(p[k]==cfg[k] for k in ("nombre","campos","titulo","color","portada","evidencias")):
+            if all(p[k]==cfg[k] for k in ("nombre","campos","titulo","color","portada","evidencias","columnas")):
                 cfg["version"]=p["version"]
                 cfg["plantilla_id"]=str(p["id"])
     if cfg["version"]: cfg["nombre"]+=f" · V{cfg['version']}"

@@ -102,14 +102,19 @@ async def pdf_personalizado(rid: UUID, datos: reportes.Diseno, db: DB, actor: Ac
 async def enviar_reporte(rid: UUID, datos: reportes.Envio, request: Request, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
     return await reportes.enviar(db,actor,rid,datos,request)
 
+@router.get("/bitacoras-folios/fuentes")
+async def fuentes_bitacoras_folios(db: DB,response: Response,actor: Actor = Depends(LECTURA_BITACORAS)):
+    response.headers["Cache-Control"]="private, no-store"
+    return await bitacoras_folios.fuentes(db,actor)
+
 @router.get("/bitacoras-folios")
 async def listar_bitacoras_folios(db: DB, response: Response, actor: Actor = Depends(LECTURA_BITACORAS),
     buscar: str = Query("",max_length=120), desde: date | None = None,hasta: date | None = None,
-    pagina: int = Query(1,ge=1,le=10000),limite: int = Query(30,ge=1,le=100)):
+    pagina: int = Query(1,ge=1,le=10000),limite: int = Query(30,ge=1,le=100),plantilla_id: UUID | None = None):
     if desde and hasta and desde>hasta:
         raise ErrorAPI(422,"FECHAS_INVALIDAS","La fecha inicial debe ser anterior a la final")
     response.headers["Cache-Control"]="private, no-store"
-    return await bitacoras_folios.listar(db,actor,buscar,desde,hasta,pagina,limite)
+    return await bitacoras_folios.listar(db,actor,buscar,desde,hasta,pagina,limite,plantilla_id)
 
 @router.get("/bitacoras-folios/{rid}")
 async def detalle_bitacora_folio(rid: UUID, db: DB, response: Response, actor: Actor = Depends(LECTURA_BITACORAS)):

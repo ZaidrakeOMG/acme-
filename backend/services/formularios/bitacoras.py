@@ -68,7 +68,7 @@ def texto(valor, campo=None):
             return str(opcion.get("etiqueta", valor))
     return str(valor)
 
-def secciones_de(esquema, respuestas, evidencias):
+def secciones_de(esquema, respuestas, evidencias, incluir_vacios=False):
     secciones = []
     conocidos = set()
     for s in esquema.get("secciones", []):
@@ -77,9 +77,9 @@ def secciones_de(esquema, respuestas, evidencias):
             clave = c["clave"]
             conocidos.add(clave)
             adjuntos = evidencias.get(clave, [])
-            if clave not in respuestas and not adjuntos:
+            if clave not in respuestas and not adjuntos and (not incluir_vacios or c.get('tipo')=='etiqueta_info'):
                 continue
-            campos.append({"clave": clave, "etiqueta": c["etiqueta"], "valor": texto(respuestas.get(clave), c) if clave in respuestas else "Evidencia adjunta",
+            campos.append({"clave": clave, "etiqueta": c["etiqueta"], "valor": texto(respuestas.get(clave), c) if clave in respuestas else ("Evidencia adjunta" if adjuntos else "Sin respuesta"),
                            "evidencias": adjuntos})
         if campos:
             secciones.append({"titulo": s["titulo"], "campos": campos})
@@ -117,7 +117,7 @@ def miniatura(e, presupuesto):
     except Exception:
         return None, "No fue posible recuperar esta evidencia.", 0
 
-async def detalle(db, actor, rid: UUID, incluir_imagenes: bool = False):
+async def detalle(db, actor, rid: UUID, incluir_imagenes: bool = False, incluir_vacios: bool = False):
     fila = (await db.execute(consulta(actor).where(R.id == rid))).one_or_none()
     if fila is None:
         raise no_encontrado("Bitácora")
@@ -157,7 +157,7 @@ async def detalle(db, actor, rid: UUID, incluir_imagenes: bool = False):
     c=await estado_respuesta(db,r.id)
     meta["estado_cancelacion"]=c["estado"] if c else None
     meta["corrige"]=r.contexto_json.get("corrige")
-    return {**meta, "secciones": secciones_de(version.esquema_json, r.respuestas_json, adjuntos)}
+    return {**meta, "secciones": secciones_de(version.esquema_json, r.respuestas_json, adjuntos, incluir_vacios)}
 
 CSS = """
 @page { size: A4; margin: 17mm 17mm 20mm; @bottom-right { content: "ACMA | " counter(page) " / " counter(pages); font-size: 9pt; color: #536579; } }
