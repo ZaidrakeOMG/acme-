@@ -11,8 +11,8 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
   const puntos = Array.from({ length: cantidad }, (_, i) => ({
     x: ((i * 137.507 + 31) % ancho),
     y: ((i * 61.793 + 19) % alto),
-    r: i % 13 === 0 ? 2.15 : i % 4 === 0 ? 1.45 : .85,
-    opacidad: .18 + (i % 7) * .075,
+    r: i % 13 === 0 ? 3 : i % 4 === 0 ? 2.1 : 1.25,
+    opacidad: .36 + (i % 7) * .075,
   }))
 
   useEffect(() => {
@@ -31,21 +31,30 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     function pintar() {
       frame = null
       if (!ultima || !svg || !zona) return
-      const matriz = svg.getScreenCTM?.()
-      if (!matriz) return
-      const p = svg.createSVGPoint()
-      p.x = ultima.x; p.y = ultima.y
-      const pos = p.matrixTransform(matriz.inverse())
+      let pos: { x: number; y: number }
+      try {
+        const matriz = svg.getScreenCTM?.()
+        if (!matriz) throw new Error('SVG sin matriz')
+        const p = svg.createSVGPoint()
+        p.x = ultima.x; p.y = ultima.y
+        pos = p.matrixTransform(matriz.inverse())
+      } catch {
+        const rect = svg.getBoundingClientRect()
+        if (!rect.width || !rect.height) return
+        const escala = Math.max(rect.width / ancho, rect.height / alto)
+        pos = { x: (ultima.x - rect.left + (ancho * escala - rect.width) / 2) / escala,
+          y: (ultima.y - rect.top + (alto * escala - rect.height) / 2) / escala }
+      }
       luz?.setAttribute('cx', String(pos.x))
       luz?.setAttribute('cy', String(pos.y))
-      const dx = reducir?.matches ? 0 : (pos.x / ancho - .5) * 18
-      const dy = reducir?.matches ? 0 : (pos.y / alto - .5) * 14
+      const dx = reducir?.matches ? 0 : (pos.x / ancho - .5) * 60
+      const dy = reducir?.matches ? 0 : (pos.y / alto - .5) * 30
       grupo?.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')')
       puntos.forEach(n => {
         const x = Number(n.getAttribute('cx')), y = Number(n.getAttribute('cy'))
         const cerca = Math.max(0, 1 - Math.hypot(x - pos.x, y - pos.y) / 125)
         const radio = Number(n.dataset.radio)
-        n.setAttribute('r', String(radio + cerca * 1.8))
+        n.setAttribute('r', String(radio + cerca * 3))
       })
       zona.setAttribute('data-interaccion', 'activa')
     }
@@ -75,6 +84,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
         actividad()
       }) : null
     observador?.observe(zona)
+    zona.addEventListener('pointerenter', mover, { passive: true })
     zona.addEventListener('pointermove', mover, { passive: true })
     zona.addEventListener('pointerdown', mover, { passive: true })
     zona.addEventListener('pointerleave', limpiar)
@@ -88,6 +98,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     return () => {
       limpiar()
       observador?.disconnect()
+      zona.removeEventListener('pointerenter', mover)
       zona.removeEventListener('pointermove', mover)
       zona.removeEventListener('pointerdown', mover)
       zona.removeEventListener('pointerleave', limpiar)
@@ -101,16 +112,17 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
   }, [ancho, alto])
 
   return <svg ref={ref} className={'acma-ondas-ary acma-ondas-' + variante}
-    viewBox={'0 0 ' + ancho + ' ' + alto} preserveAspectRatio="xMidYMid slice"
+    data-efecto="ary-luz-v2" viewBox={'0 0 ' + ancho + ' ' + alto} preserveAspectRatio="xMidYMid slice"
     aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id={id + 'onda'} x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0" stopColor="#ffd5dd" stopOpacity=".05" />
-        <stop offset=".48" stopColor="#ffd5dd" stopOpacity=".38" />
-        <stop offset="1" stopColor="#fff5f7" stopOpacity=".55" />
+        <stop offset="0" stopColor="#ffd5dd" stopOpacity=".10" />
+        <stop offset=".48" stopColor="#ffd5dd" stopOpacity=".56" />
+        <stop offset="1" stopColor="#fff5f7" stopOpacity=".80" />
       </linearGradient>
       <radialGradient id={id + 'luz'}>
-        <stop offset="0" stopColor="#fff0f3" stopOpacity=".19" />
+        <stop offset="0" stopColor="#fff0f3" stopOpacity=".54" />
+        <stop offset=".45" stopColor="#fff0f3" stopOpacity=".22" />
         <stop offset="1" stopColor="#fff0f3" stopOpacity="0" />
       </radialGradient>
     </defs>
@@ -132,6 +144,6 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       {puntos.map((p,i) => i % 3 === grupo ? <circle key={i} data-punto="" data-radio={p.r}
         cx={p.x} cy={p.y} r={p.r} opacity={p.opacidad} fill="#fff6f8" /> : null)}
     </g>)}
-    <circle data-luz="" className="acma-ondas-luz" r="130" fill={'url(#' + id + 'luz)'} />
+    <circle data-luz="" className="acma-ondas-luz" r={variante === 'panel' ? 210 : 140} fill={'url(#' + id + 'luz)'} />
   </svg>
 }

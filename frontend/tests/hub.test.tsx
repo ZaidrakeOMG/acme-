@@ -17,7 +17,7 @@ describe('RoleHub', () => {
   it('la portada tiene ondas y luces sin controles manuales, y reacciona al puntero', async () => {
     await entrarComo('superadmin')
     const portada = await screen.findByTestId('portada-interactiva')
-    expect(portada.querySelector('svg.acma-ondas-ary')).toBeInTheDocument()
+    expect(portada.querySelector('svg.acma-ondas-ary')).toHaveAttribute('data-efecto', 'ary-luz-v2')
     expect(portada).not.toHaveAttribute('data-interaccion')
     expect(screen.queryByRole('button', { name: 'Activar animación' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pausar animación' })).not.toBeInTheDocument()
@@ -40,6 +40,8 @@ describe('RoleHub', () => {
     pintar?.(0)
     expect(portada).toHaveAttribute('data-interaccion', 'activa')
     expect(Number(nodo.getAttribute('r'))).toBeGreaterThan(Number(inicial))
+    expect(svg.querySelector('[data-luz]')).toHaveAttribute('cx', String(nodo.getAttribute('cx')))
+    expect(svg.querySelector('[data-luz]')).toHaveAttribute('r', '210')
     fireEvent.pointerLeave(portada)
     expect(portada).not.toHaveAttribute('data-interaccion')
     expect(nodo).toHaveAttribute('r', inicial)
