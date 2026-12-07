@@ -639,3 +639,22 @@ html[data-acma-tema="oscuro"] .acma-hub-modulo:hover { background: #382832; }
   .acma-ondas-ary :is(.acma-filamentos,.acma-polvo-luz) { animation: none; }
   .acma-ondas-luz { transition: none; }
 }
+
+
+/* Ondas con desplazamiento perceptible; respetar la accesibilidad y WebView en pausa. */
+.acma-filamentos { transform-box: view-box; transform-origin: 50% 50%; animation-duration: 6s; }
+.acma-polvo-luz { transform-box: view-box; animation-duration: 5s; }
+.acma-polvo-1 { animation-duration: 7s; }
+.acma-polvo-2 { animation-duration: 9s; }
+@keyframes acma-filamentos-fluir {
+  from { transform: translate(-25px,-24px) scale(1.07,1.09); }
+  to { transform: translate(32px,27px) scale(1.14,.89); }
+}
+@keyframes acma-polvo-flotar {
+  from { transform: translate(-13px,-19px); }
+  to { transform: translate(24px,21px); }
+}
+.acma-filamentos path { stroke-width: 1.15; }
+@media (prefers-reduced-motion: reduce) {
+  .acma-ondas-ary :is(.acma-filamentos,.acma-polvo-luz) { animation: none; }
+}

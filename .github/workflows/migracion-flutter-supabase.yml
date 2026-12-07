@@ -59,6 +59,7 @@ jobs:
               frontend/public/icono-192.png|\
               frontend/public/icono-512.png|\
               frontend/src/components/CampanaNotificaciones.tsx|\
+              frontend/public/sw-push.js|\
               frontend/src/components/ui.tsx|\
               frontend/src/components/Buscador.tsx|\
               frontend/src/index.css|\

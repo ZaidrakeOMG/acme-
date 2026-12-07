@@ -215,7 +215,7 @@ async def procesar(db: AsyncSession, ids: list[UUID] | None = None, limite: int 
                         await _marcar(db, n, EstadoNotificacion.omitida, "vencimiento no vigente o fuera de alcance")
                         resumen["omitidas"] += 1
                         continue
-                enviados = await push_service.enviar_a_usuarios(db, [u.id], n.asunto, n.cuerpo_json.get("cuerpo", ""), {"url": n.url or "/", **n.cuerpo_json.get("datos", {})})
+                enviados = await push_service.enviar_a_usuarios(db, [u.id], n.asunto, n.cuerpo_json.get("cuerpo", ""), {**n.cuerpo_json.get("datos", {}), "url": n.url or "/notificaciones", "evento": n.evento})
                 estado, detalle = ("enviada", f"push:{enviados}") if enviados else ("omitida", "sin suscripción push")
             elif n.canal in MENSAJERIA:  # F2-02
                 from services import mensajeria_service

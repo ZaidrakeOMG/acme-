@@ -78,6 +78,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
   StreamSubscription<String>? _tokenSub;
   StreamSubscription<RemoteMessage>? _mensajeSub, _abrirSub;
   String? _folioPendiente;
+  bool _bandejaPendiente = false;
 
   Future<bool> _iniciarFirebase() async {
     if (!Platform.isAndroid || !DefaultFirebaseOptions.configurado) return false;
@@ -89,13 +90,24 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
         final n = m.notification;
         if (n == null) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(n.title ?? 'Aviso ACMA'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(n.title ?? 'Aviso ACMA', style: const TextStyle(fontWeight: FontWeight.bold)),
+              if ((n.body ?? '').isNotEmpty) Text(n.body!),
+            ],
+          ),
+          duration: const Duration(seconds: 7),
           action: SnackBarAction(label: 'Abrir', onPressed: () => _abrirPush(m)),
         ));
       });
       _abrirSub = FirebaseMessaging.onMessageOpenedApp.listen(_abrirPush);
       final inicial = await FirebaseMessaging.instance.getInitialMessage();
-      if (inicial != null) _folioPendiente = _idFolio(inicial);
+      if (inicial != null) {
+        _folioPendiente = _idFolio(inicial);
+        _bandejaPendiente = _folioPendiente == null;
+      }
       return true;
     } catch (_) { return false; }
   }
@@ -107,16 +119,18 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
 
   void _abrirPush(RemoteMessage m) {
     _folioPendiente = _idFolio(m);
+    _bandejaPendiente = _folioPendiente == null;
     unawaited(_abrirFolioPendiente());
   }
 
   Future<void> _abrirFolioPendiente() async {
     final id = _folioPendiente; final c = _controlador; final base = _origen;
-    if (id == null || c == null || base == null) return;
+    if ((id == null && !_bandejaPendiente) || c == null || base == null) return;
     final actual = Uri.tryParse(await c.currentUrl() ?? '');
     if (actual == null || !ConfiguracionAcma.mismoOrigen(base, actual)) return;
     _folioPendiente = null;
-    await c.loadRequest(base.resolve('/folio-aviso/$id'));
+    _bandejaPendiente = false;
+    await c.loadRequest(base.resolve(id == null ? '/notificaciones' : '/folio-aviso/$id'));
   }
 
   Future<void> _registrarPush() async {
@@ -177,7 +191,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
         'window.__acmaGpsNativoDisponible = true;'
-        'window.__acmaAppVersion = "0.1.11";',
+        'window.__acmaAppVersion = "0.1.12";',
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
