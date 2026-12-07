@@ -126,6 +126,7 @@ jobs:
               frontend/src/pages/formularios/Formularios.tsx|\
               frontend/src/pages/formularios/MisFormularios.tsx|\
               frontend/src/pages/formularios/Llenar.tsx|\
+              frontend/src/components/formularios/campos/evidencias.tsx|\
               frontend/src/services/formularios/respuestas.ts|\
               frontend/src/services/offline/sesionLocal.ts|\
               frontend/src/services/offline/transporteRespuestas.ts|\
@@ -142,6 +143,7 @@ jobs:
                 # de pruebas DEMO, y el rastreo voluntario de usuarios desde PC, Android o iOS.
                 # También se admiten los archivos concretos de administración, zonas, push, foto y apariencia del PR 43.
                 # Notificaciones: verificación OTP y preferencias en Configuración (alcance web y móvil solicitado).
+                # Corrección solicitada de cámara y evidencias de formularios; no se habilitan otros módulos.
                 # Los demás módulos y migraciones permanecen protegidos.
                 echo "Cambio de alcance aprobado permitido: $archivo"
                 ;;
