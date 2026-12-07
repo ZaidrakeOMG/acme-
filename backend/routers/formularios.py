@@ -25,7 +25,7 @@ from schemas.formularios import (
 )
 from services import auditoria
 from services.almacenamiento import obtener_almacenamiento
-from services.formularios import servicio as svc, bitacoras, reportes, cancelaciones
+from services.formularios import servicio as svc, bitacoras, reportes, cancelaciones, bitacoras_folios, formatos_reporte
 
 router = APIRouter(prefix="/api/formularios", tags=["Formularios"], responses=RESPUESTAS_ERROR)
 
@@ -100,6 +100,66 @@ async def pdf_personalizado(rid: UUID, datos: reportes.Diseno, db: DB, actor: Ac
 
 @router.post("/bitacoras/{rid}/reportes/enviar")
 async def enviar_reporte(rid: UUID, datos: reportes.Envio, request: Request, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    return await reportes.enviar(db,actor,rid,datos,request)
+
+@router.get("/bitacoras-folios")
+async def listar_bitacoras_folios(db: DB, response: Response, actor: Actor = Depends(LECTURA_BITACORAS),
+    buscar: str = Query("",max_length=120), desde: date | None = None,hasta: date | None = None,
+    pagina: int = Query(1,ge=1,le=10000),limite: int = Query(30,ge=1,le=100)):
+    if desde and hasta and desde>hasta:
+        raise ErrorAPI(422,"FECHAS_INVALIDAS","La fecha inicial debe ser anterior a la final")
+    response.headers["Cache-Control"]="private, no-store"
+    return await bitacoras_folios.listar(db,actor,buscar,desde,hasta,pagina,limite)
+
+@router.get("/bitacoras-folios/{rid}")
+async def detalle_bitacora_folio(rid: UUID, db: DB, response: Response, actor: Actor = Depends(LECTURA_BITACORAS)):
+    response.headers["Cache-Control"]="private, no-store"
+    return await bitacoras_folios.detalle(db,actor,rid)
+
+@router.get("/bitacoras-folios/{rid}/evidencias/{eid}")
+async def archivo_evidencia_folio(rid: UUID,eid: UUID,db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    e=await bitacoras_folios.evidencia(db,actor,rid,eid)
+    contenido=await run_in_threadpool(obtener_almacenamiento().leer,e.archivo_key)
+    return Response(contenido,media_type="application/octet-stream",headers={"Cache-Control":"private, no-store",
+        "Content-Disposition":f'attachment; filename="evidencia-{eid}"',"X-Content-Type-Options":"nosniff"})
+
+@router.get("/bitacoras-folios/{rid}/evidencias/{eid}/miniatura")
+async def miniatura_evidencia_folio(rid: UUID,eid: UUID,db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    import base64
+    e=await bitacoras_folios.evidencia(db,actor,rid,eid)
+    imagen,_,_=await run_in_threadpool(bitacoras.miniatura,e,8*1024*1024)
+    if not imagen: raise no_encontrado("Vista previa")
+    return Response(base64.b64decode(imagen.split(",",1)[1]),media_type="image/jpeg",headers={"Cache-Control":"private, no-store"})
+
+@router.get("/bitacoras-folios/{rid}/reportes")
+async def opciones_reportes_folios(rid: UUID,db: DB,actor: Actor = Depends(LECTURA_BITACORAS)):
+    await bitacoras_folios.exigir(db,actor,rid)
+    return await reportes.opciones(db,actor,rid)
+
+@router.post("/bitacoras-folios/{rid}/reportes/diseno")
+async def guardar_diseno_folios(rid: UUID,datos: reportes.Diseno,request: Request,db: DB,actor: Actor = Depends(LECTURA_BITACORAS)):
+    await bitacoras_folios.exigir(db,actor,rid)
+    return await reportes.guardar(db,actor,rid,datos,request)
+
+@router.post("/bitacoras-folios/{rid}/reportes/archivo/{formato}")
+@router.post("/bitacoras/{rid}/reportes/archivo/{formato}")
+async def exportar_diseno(rid: UUID,formato: reportes.Formato,datos: reportes.Diseno,request: Request,db: DB,actor: Actor = Depends(LECTURA_BITACORAS)):
+    if "/bitacoras-folios/" in request.url.path: await bitacoras_folios.exigir(db,actor,rid)
+    contenido=await reportes.generar(db,actor,rid,datos,formato)
+    return Response(contenido,media_type=formatos_reporte.MIMES[formato],headers={"Cache-Control":"private, no-store",
+        "Content-Disposition":f'attachment; filename="reporte-{rid}.{formato}"'})
+
+@router.get("/bitacoras-folios/{rid}/reportes/historico/{eid}")
+@router.get("/bitacoras/{rid}/reportes/historico/{eid}")
+async def descargar_historico(rid: UUID,eid: UUID,request: Request,db: DB,actor: Actor = Depends(LECTURA_BITACORAS)):
+    if "/bitacoras-folios/" in request.url.path: await bitacoras_folios.exigir(db,actor,rid)
+    contenido,formato=await reportes.historico_archivo(db,actor,rid,eid)
+    return Response(contenido,media_type=formatos_reporte.MIMES[formato],headers={"Cache-Control":"private, no-store",
+        "Content-Disposition":f'attachment; filename="REP-{eid}.{formato}"'})
+
+@router.post("/bitacoras-folios/{rid}/reportes/enviar")
+async def enviar_reporte_folio(rid: UUID,datos: reportes.Envio,request: Request,db: DB,actor: Actor = Depends(LECTURA_BITACORAS)):
+    await bitacoras_folios.exigir(db,actor,rid)
     return await reportes.enviar(db,actor,rid,datos,request)
 
 @router.get("/cancelaciones")

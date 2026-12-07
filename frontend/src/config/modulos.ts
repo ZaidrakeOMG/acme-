@@ -42,6 +42,7 @@ export const MODULOS: Modulo[] = [
   { id: 'formularios', nombre: 'Formularios dinámicos', descripcion: 'Constructor con 22 tipos de campo, plantillas y versiones',
     grupo: 'Administración', ruta: '/formularios', roles: ['superadmin', 'admin_prestador', 'mesa_control'] },
   { id: 'cancelaciones_formularios', nombre: 'Cancelación de formularios', descripcion: 'Solicitudes, revisión y correcciones', grupo: 'Seguimiento', ruta: '/cancelaciones-formularios', roles: ['superadmin', 'admin_prestador', 'mesa_control'] },
+  { id: 'bitacoras_folios', nombre: 'Bitácoras de Folios', descripcion: 'Histórico de folios atendidos, evidencias y reportes personalizados PDF, Excel y Word', grupo: 'Seguimiento', ruta: '/bitacoras-de-folios', roles: ['superadmin', 'admin_prestador', 'mesa_control'] },
   { id: 'bitacoras', nombre: 'Bitácoras', descripcion: 'Historial de formularios enviados por técnicos y entregables PDF', grupo: 'Seguimiento', ruta: '/bitacoras', roles: ['superadmin', 'admin_prestador', 'mesa_control'] },
   { id: 'mis_formularios', nombre: 'Mis formularios', descripcion: 'Formularios dirigidos a tu rol: llenar, reanudar y consultar',
     grupo: 'Operación', ruta: '/mis-formularios', roles: ['superadmin', 'admin_prestador', 'mesa_control', 'despachador', 'tecnico', 'supervisor_prestador', 'direccion_prestador', 'admin_empresa', 'admin_un', 'supervisor_operadores', 'operador'] },

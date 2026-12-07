@@ -27,6 +27,7 @@ import { Constructor } from './pages/formularios/Constructor'
 import { Formularios } from './pages/formularios/Formularios'
 import { Llenar } from './pages/formularios/Llenar'
 import { Cancelaciones } from './pages/formularios/Cancelaciones'
+import { BitacorasFolios } from './pages/formularios/BitacorasFolios'
 import { Bitacoras } from './pages/formularios/Bitacoras'
 import { MisFormularios } from './pages/formularios/MisFormularios'
 import { Plantillas } from './pages/formularios/Plantillas'
@@ -78,6 +79,7 @@ const PAGINAS: Record<string, ReactNode> = {
   formularios: <Formularios />,
   mis_formularios: <MisFormularios />,
   bitacoras: <Bitacoras />,
+  bitacoras_folios: <BitacorasFolios />,
   cancelaciones_formularios: <Cancelaciones />,
   folios: <Folios />,
   app_campo: <Campo />,
