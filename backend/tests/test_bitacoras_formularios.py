@@ -54,3 +54,20 @@ def test_pdf_con_fotografia_incrustada():
              {"nombre":"foto.jpg","tipo":"foto","etiqueta":"","imagen":imagen,"nota":""}]}]}]}
     pdf = pdf_reporte(d)
     assert pdf.startswith(b"%PDF-") and b"/Subtype /Image" in pdf
+
+
+def test_pdf_diseno_corporativo_logo_y_configuracion():
+    from services.formularios.bitacoras import html_reporte, pdf_reporte, LOGO_ACMA
+    d = {"id":"ref-demo","formulario":"Cierre correctivo","tecnico":"Técnico","unidad":"UN","codigo_unidad":"123",
+         "folio":"F-123","version":1,"enviado_at":"2026-12-07T21:58:00+00:00",
+         "diseno":{"titulo":"Reporte personalizado","nombre":"V1","color":"#315577","portada":False},
+         "secciones":[{"titulo":"Diagnóstico","campos":[{"etiqueta":"Nivel","valor":0,"evidencias":[]},
+             {"etiqueta":"Comentario","valor":"<script>alert(1)</script>","evidencias":[]}]}]}
+    html = html_reporte(d)
+    assert LOGO_ACMA in html and 'class="resumen"' in html and 'class="portada"' not in html
+    assert "F-123" in html and "Reporte personalizado" in html and "#315577" in html
+    assert ">0<" in html and "&lt;script&gt;" in html and "<script>" not in html
+    assert pdf_reporte(d).startswith(b"%PDF-")
+    d["diseno"]["portada"] = True
+    html = html_reporte(d)
+    assert 'class="portada"' in html and html.count(LOGO_ACMA) == 2
