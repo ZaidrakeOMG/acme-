@@ -68,14 +68,37 @@ def texto(valor, campo=None):
             return str(opcion.get("etiqueta", valor))
     return str(valor)
 
+def es_gps(campo, valor=None):
+    """GPS es información interna: nunca se publica en bitácoras ni entregables nuevos."""
+    import re
+    clave = str((campo or {}).get("clave", "")).lower()
+    etiqueta = str((campo or {}).get("etiqueta", "")).lower()
+    if (campo or {}).get("tipo") == "geolocalizacion":
+        return True
+    if re.search(r"(^|[_ .-])(gps|geolat|geolng|latitud|longitud|coordenadas|geolocalizaci[oó]n)([_ .-]|$)", clave+" "+etiqueta):
+        return True
+    return isinstance(valor, dict) and (
+        {"lat", "lng"} <= valor.keys() or {"latitude", "longitude"} <= valor.keys()
+        or {"latitud", "longitud"} <= valor.keys()
+    )
+
+def claves_gps(esquema, respuestas=None):
+    respuestas = respuestas or {}
+    campos = {c["clave"]: c for s in (esquema or {}).get("secciones", []) for c in s.get("campos", [])}
+    return {k for k in set(campos) | set(respuestas)
+            if es_gps(campos.get(k, {"clave": k}), respuestas.get(k))}
+
 def secciones_de(esquema, respuestas, evidencias, incluir_vacios=False):
     secciones = []
     conocidos = set()
+    privadas = claves_gps(esquema, respuestas)
     for s in esquema.get("secciones", []):
         campos = []
         for c in s.get("campos", []):
             clave = c["clave"]
             conocidos.add(clave)
+            if clave in privadas:
+                continue
             adjuntos = evidencias.get(clave, [])
             if clave not in respuestas and not adjuntos and (not incluir_vacios or c.get('tipo')=='etiqueta_info'):
                 continue
@@ -83,7 +106,8 @@ def secciones_de(esquema, respuestas, evidencias, incluir_vacios=False):
                            "evidencias": adjuntos})
         if campos:
             secciones.append({"titulo": s["titulo"], "campos": campos})
-    extras = (set(respuestas) | set(evidencias)) - conocidos
+    extras = (set(respuestas) | set(evidencias)) - conocidos - privadas
+    extras = {k for k in extras if not es_gps({"clave": k}, respuestas.get(k))}
     if extras:
         secciones.append({"titulo": "Información adicional", "campos": [
             {"clave": k, "etiqueta": k, "valor": texto(respuestas.get(k)) if k in respuestas else "Evidencia adjunta",
