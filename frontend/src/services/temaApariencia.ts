@@ -55,11 +55,13 @@ export function useTemaApariencia() {
 export type PreferenciaMovimiento = 'sistema' | 'animado' | 'reducido'
 const CLAVE_MOVIMIENTO = 'acma.apariencia.movimiento.v2'
 const oyentesMovimiento = new Set<() => void>()
+export function validarMovimiento(v: unknown): PreferenciaMovimiento {
+  // Sin una elección explícita, ACMA inicia sus animaciones automáticamente.
+  return v === 'sistema' || v === 'reducido' || v === 'animado' ? v : 'animado'
+}
 export function leerMovimiento(): PreferenciaMovimiento {
-  try {
-    const v = localStorage.getItem(CLAVE_MOVIMIENTO)
-    return v === 'animado' || v === 'reducido' ? v : 'sistema'
-  } catch { return 'sistema' }
+  try { return validarMovimiento(localStorage.getItem(CLAVE_MOVIMIENTO)) }
+  catch { return 'animado' }
 }
 let movimiento = leerMovimiento()
 export function cambiarMovimiento(nuevo: PreferenciaMovimiento) {
@@ -73,5 +75,5 @@ export function suscribirMovimiento(fn: () => void) {
   return () => { oyentesMovimiento.delete(fn) }
 }
 export function useMovimiento() {
-  return useSyncExternalStore(suscribirMovimiento, movimientoActual, () => 'sistema' as PreferenciaMovimiento)
+  return useSyncExternalStore(suscribirMovimiento, movimientoActual, () => 'animado' as PreferenciaMovimiento)
 }

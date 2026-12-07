@@ -30,8 +30,8 @@ export function SelectorApariencia() {
     <label className="mt-5 block border-t border-slate-200 pt-4 text-sm font-medium text-slate-800">
       Movimiento visual
       <select value={movimiento} onChange={e => cambiarMovimiento(e.target.value as PreferenciaMovimiento)} className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm">
+        <option value="animado">Animaciones activas (predeterminado)</option>
         <option value="sistema">Según mi dispositivo</option>
-        <option value="animado">Animaciones activas</option>
         <option value="reducido">Movimiento reducido</option>
       </select>
       <span className="mt-2 block text-xs font-normal text-slate-500">Se aplica al fondo del inicio y del acceso en este dispositivo. No afecta las operaciones de ACMA.</span>
