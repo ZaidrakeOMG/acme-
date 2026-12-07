@@ -11,7 +11,7 @@ Idempotente: no hace nada si ya existen los tipos de medidor globales. Se ejecut
 (o solo: `python -m scripts.seed_medidores`).
 """
 import asyncio
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -126,7 +126,9 @@ async def sembrar_medidores(db) -> bool:
         tipos_equipo[nombre] = te
     await db.flush()
 
-    hoy = date.today()
+    # El historial demo debe terminar antes de la lectura anómala y nunca en el futuro,
+    # incluso si CI corre antes de las 07:00 UTC.
+    hoy = (datetime.now(UTC) - timedelta(days=1)).date()
     inicio = hoy - timedelta(days=DIAS_HISTORIA)
     equipos: dict[str, Equipo] = {}
     medidores: dict[str, EquipoMedidor] = {}

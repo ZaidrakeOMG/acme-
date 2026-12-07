@@ -33,6 +33,9 @@ function dimensiones(archivo: Blob): Promise<{ ancho: number; alto: number }> {
 
 // ---------------------------------------------------------------- Fotografía
 
+// Los campos de un mismo formulario comparten la cámara física del dispositivo.
+let cerrarCamaraActiva: (() => void) | null = null
+
 export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloLectura, calidadDefaults }: PropsEvidencia) {
   const cfg = campo.config
   const [error, setError] = useState<string | null>(null)
@@ -41,6 +44,12 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
   const [subiendo, setSubiendo] = useState(false)
   const [camara, setCamara] = useState<MediaStream | null>(null)
   const video = useRef<HTMLVideoElement>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const solicitud = useRef(0)
+  const [abriendo, setAbriendo] = useState(false)
+  const [lista, setLista] = useState(false)
+  const [capturando, setCapturando] = useState(false)
+  const bloqueoCaptura = useRef(false)
   const fotos = evidencias.filter((e) => e.tipo === 'foto')
   const minimos = {
     tamano_minimo_kb: cfg.calidad?.tamano_minimo_kb ?? calidadDefaults?.tamano_minimo_kb ?? 0,
@@ -50,30 +59,127 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
   const etiquetaSiguiente = cfg.etiquetas_secuencia?.[fotos.length] ?? null
   const llena = fotos.length >= (cfg.cantidad_max ?? 5)
 
-  useEffect(() => () => camara?.getTracks().forEach((t) => t.stop()), [camara])
+  function detenerCamara() {
+    solicitud.current += 1
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    streamRef.current = null
+    if (video.current) video.current.srcObject = null
+  }
+
+  function cerrarCamara() {
+    detenerCamara()
+    if (cerrarCamaraActiva === propietario.current) cerrarCamaraActiva = null
+    setCamara(null)
+    setAbriendo(false)
+    setLista(false)
+  }
+
+  // Libera incluso una solicitud de permiso que finalice después del desmontaje.
+  useEffect(() => {
+    return () => {
+      detenerCamara()
+      // La función registrada puede pertenecer a un render posterior.
+      if (cerrarCamaraActiva === propietario.current) cerrarCamaraActiva = null
+    }
+  }, [])
+  const propietario = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!camara || !video.current) return
+    const v = video.current
+    let vigente = true
+    v.muted = true
+    v.playsInline = true
+    v.srcObject = camara
+    void v.play().catch(() => {
+      if (vigente) setError('No se inició la vista previa. Pulsa Activar vista previa o usa la cámara del dispositivo.')
+    })
+    const espera = window.setTimeout(() => {
+      if (vigente && (v.readyState < 2 || !v.videoWidth || !v.videoHeight || v.paused)) {
+        setError('La cámara todavía no entrega imagen. Activa la vista previa o usa la cámara del dispositivo.')
+      }
+    }, 8000)
+    return () => {
+      vigente = false
+      window.clearTimeout(espera)
+      if (v.srcObject === camara) v.srcObject = null
+    }
+  }, [camara])
+  useEffect(() => {
+    if (pendiente) return () => URL.revokeObjectURL(pendiente.url)
+  }, [pendiente])
 
   async function abrirCamara() {
+    if (abriendo || streamRef.current || bloqueoCaptura.current) return
     setError(null)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('La vista previa no está disponible en este navegador. Usa la cámara del dispositivo.')
+      return
+    }
+    cerrarCamaraActiva?.()
+    propietario.current = cerrarCamara
+    cerrarCamaraActiva = cerrarCamara
+    const id = ++solicitud.current
+    setAbriendo(true)
+    setLista(false)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+      if (id !== solicitud.current) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
+      streamRef.current = stream
       setCamara(stream)
-      setTimeout(() => { if (video.current) { video.current.srcObject = stream; void video.current.play() } }, 0)
     } catch {
-      setError('No se pudo abrir la cámara; usa el botón de tomar foto del dispositivo.')
+      if (id !== solicitud.current) return
+      cerrarCamara()
+      setError('No se pudo abrir la cámara. Revisa el permiso de cámara o usa la cámara del dispositivo.')
+    } finally {
+      if (id === solicitud.current) setAbriendo(false)
+    }
+  }
+
+  function comprobarVideo() {
+    const v = video.current
+    const preparado = !!v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && !v.paused
+    setLista(preparado)
+    if (preparado) setError(null)
+  }
+
+  async function activarVistaPrevia() {
+    try {
+      await video.current?.play()
+      comprobarVideo()
+    } catch {
+      setError('No se pudo iniciar el video. Usa la cámara del dispositivo.')
     }
   }
 
   async function capturar() {
     const v = video.current
-    if (!v) return
-    const canvas = document.createElement('canvas')
-    canvas.width = v.videoWidth
-    canvas.height = v.videoHeight
-    canvas.getContext('2d')!.drawImage(v, 0, 0)
-    const blob = await blobDeCanvas(canvas, 'image/jpeg', 0.92)
-    camara?.getTracks().forEach((t) => t.stop())
-    setCamara(null)
-    await evaluar(blob)
+    if (!v || !lista || bloqueoCaptura.current) return
+    if (v.readyState < 2 || !v.videoWidth || !v.videoHeight || v.paused) {
+      setLista(false)
+      setError('Espera a que la cámara muestre una imagen antes de capturar.')
+      return
+    }
+    bloqueoCaptura.current = true
+    setCapturando(true)
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = v.videoWidth
+      canvas.height = v.videoHeight
+      const contexto = canvas.getContext('2d')
+      if (!contexto) throw new Error('No se pudo preparar la fotografía')
+      contexto.drawImage(v, 0, 0)
+      const blob = await blobDeCanvas(canvas, 'image/jpeg', 0.92)
+      cerrarCamara()
+      await evaluar(blob)
+    } catch (e) {
+      setError(mensajeDeError(e))
+    } finally {
+      bloqueoCaptura.current = false
+      setCapturando(false)
+    }
   }
 
   async function evaluar(blob: Blob) {
@@ -83,9 +189,8 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
       const problemas: string[] = []
       if (blob.size < minimos.tamano_minimo_kb * 1024) problemas.push(`Pesa ${Math.round(blob.size / 1024)} KB; mínimo ${minimos.tamano_minimo_kb} KB`)
       if (ancho < minimos.resolucion_minima_ancho || alto < minimos.resolucion_minima_alto) problemas.push(`${ancho}×${alto} px; mínimo ${minimos.resolucion_minima_ancho}×${minimos.resolucion_minima_alto}`)
-      const candidata = { blob, url: URL.createObjectURL(blob), ancho, alto, ok: problemas.length === 0, problemas }
-      if (cfg.vista_previa_confirmacion === false && candidata.ok) await subir(candidata.blob, null, null)
-      else setPendiente(candidata)
+      if (cfg.vista_previa_confirmacion === false && problemas.length === 0) await subir(blob, null, null)
+      else setPendiente({ blob, url: URL.createObjectURL(blob), ancho, alto, ok: problemas.length === 0, problemas })
     } catch (e) {
       setError(mensajeDeError(e))
     }
@@ -123,24 +228,33 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
       </ul>
       <p className="text-xs text-slate-500">{fotos.length} de {cfg.cantidad_min}–{cfg.cantidad_max} foto(s){etiquetaSiguiente && !llena ? ` · siguiente: ${etiquetaSiguiente}` : ''}</p>
       {!soloLectura && !llena && !pendiente && (
-        camara ? (
-          <div className="space-y-2">
-            <video ref={video} playsInline muted className="w-full max-w-md rounded-lg bg-black" />
-            <div className="flex gap-2">
-              <button type="button" className="rounded-lg bg-primario px-4 py-2 text-sm font-medium text-white" onClick={() => void capturar()}>Capturar</button>
-              <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => { camara.getTracks().forEach((t) => t.stop()); setCamara(null) }}>Cancelar</button>
-            </div>
-          </div>
-        ) : (
+        <div className="space-y-2">
+          {camara ? (
+            <>
+              <video ref={video} autoPlay playsInline muted onPlaying={comprobarVideo} onLoadedData={comprobarVideo} onPause={() => setLista(false)} onWaiting={() => setLista(false)} className="w-full max-w-md rounded-lg bg-black" />
+              {!lista && <p className="text-xs text-slate-500" role="status">Esperando imagen de la cámara…</p>}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={!lista || capturando || subiendo} className="rounded-lg bg-primario px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={() => void capturar()}>Capturar</button>
+                {!lista && <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void activarVistaPrevia()}>Activar vista previa</button>}
+                <button type="button" disabled={capturando} className="rounded-lg border px-4 py-2 text-sm" onClick={cerrarCamara}>Cancelar</button>
+              </div>
+            </>
+          ) : (
+            <button type="button" disabled={abriendo || capturando || subiendo} className="rounded-lg bg-primario px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={() => void abrirCamara()}>{abriendo ? 'Abriendo cámara…' : '📷 Tomar foto'}</button>
+          )}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="rounded-lg bg-primario px-4 py-2 text-sm font-medium text-white" onClick={() => void abrirCamara()}>📷 Tomar foto</button>
             <label className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm">
-              {cfg.origen === 'camara_galeria' ? 'Elegir de la galería' : 'Cámara del dispositivo'}
-              <input type="file" accept="image/*" capture={cfg.origen === 'camara' ? 'environment' : undefined} className="sr-only" aria-label={`Archivo de ${campo.etiqueta}`}
-                     onChange={(e) => { const f = e.target.files?.[0]; if (f) void evaluar(f); e.target.value = '' }} />
+              Cámara del dispositivo
+              <input type="file" accept="image/*" capture="environment" disabled={capturando || subiendo} className="sr-only" aria-label={`Archivo de ${campo.etiqueta}`}
+                     onClick={cerrarCamara} onChange={(e) => { const f = e.target.files?.[0]; if (f) { cerrarCamara(); void evaluar(f) } e.target.value = '' }} />
             </label>
+            {cfg.origen === 'camara_galeria' && <label className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm">
+              Elegir de la galería
+              <input type="file" accept="image/*" disabled={capturando || subiendo} className="sr-only" aria-label={`Galería de ${campo.etiqueta}`}
+                     onClick={cerrarCamara} onChange={(e) => { const f = e.target.files?.[0]; if (f) { cerrarCamara(); void evaluar(f) } e.target.value = '' }} />
+            </label>}
           </div>
-        )
+        </div>
       )}
       {pendiente && (
         <div className={`rounded-lg border-2 p-3 ${pendiente.ok ? 'border-green-500 bg-green-50' : 'border-red-500 bg-red-50'}`} data-testid="vista-previa-foto">
