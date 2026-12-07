@@ -60,7 +60,7 @@ export function BitacorasFolios(){
   const plantillas=fuentes.flatMap(f=>f.plantillas.map(p=>({p,etiqueta:f.cliente+' · '+f.formulario+' · '+f.prestador})))
   useEffect(()=>{
     if((catalogo.datos!==null||catalogo.error)&&!seleccionInicial){
-      setActiva(prev=>prev??plantillas[0]?.p??null)
+      setActiva(prev=>prev??(plantillas.length===1?plantillas[0]?.p??null:null))
       setSeleccionInicial(true)
     }
   },[catalogo.datos,catalogo.error,seleccionInicial])
@@ -70,6 +70,7 @@ export function BitacorasFolios(){
   useEffect(()=>{const t=setTimeout(()=>setBuscarEstable(buscar),350);return ()=>clearTimeout(t)},[buscar])
   const {datos,error,cargando}=useRecurso<Listado>(modo==='historico'&&seleccionInicial?RAIZ:null,{buscar:buscarEstable,desde:desde||undefined,hasta:hasta||undefined,pagina:String(pagina),plantilla_id:activa?.id})
   const listado=datos&&(datos.plantilla_id??null)===(activa?.id??null)?datos:null
+  const vinculados=useRecurso<Listado>(modo==='historico'&&detalle?RAIZ:null,{buscar:detalle?.folio_id,limite:'100'})
   async function abrir(id:string){setOcupado(true);setAviso('');try{setDetalle(await api<Detalle>(RAIZ+'/'+id));setTab('datos')}catch(e){setAviso(mensajeDeError(e))}finally{setOcupado(false)}}
   function cambiarModo(nuevo:Modo){
     if(nuevo===modo)return
@@ -119,7 +120,7 @@ export function BitacorasFolios(){
       {aviso&&<Aviso>{aviso}</Aviso>}
       <Tarjeta>
         {tab==='datos'&&<div className="space-y-4">
-          <section className="space-y-2"><h4 className="font-semibold">Flujo de trabajo</h4><TablaEnvios filas={[{...detalle,estado_envio:detalle.estado_cancelacion||'completado'}]} abrir={abrir} ocupado={ocupado} soloEjemplo/></section>{detalle.cancelaciones.length>0&&<section className="rounded-xl border p-3 space-y-2"><h4 className="font-semibold">Flujo de cancelaciones y correcciones</h4>{detalle.cancelaciones.map(c=><div key={c.id} className="border-b pb-2 text-sm"><Estado valor={c.estado}/><p className="mt-1">{fecha(c.solicitado_at)} · {c.motivo}</p>{c.resolucion&&<p>{c.resolucion}</p>}{c.reemplazo_id&&c.reemplazo_id!==detalle.id&&<button type="button" disabled={ocupado} className="break-all underline" onClick={()=>void abrir(c.reemplazo_id!)}>Consultar corrección {c.reemplazo_id}</button>}</div>)}</section>}
+          <section className="space-y-2"><h4 className="font-semibold">Flujo de trabajo</h4>{vinculados.error?<Aviso>{vinculados.error}</Aviso>:vinculados.cargando?<p role="status" className="text-sm text-slate-500">Consultando envíos vinculados…</p>:<TablaEnvios filas={vinculados.datos?.filas.filter(r=>r.folio_id===detalle.folio_id)??[]} abrir={abrir} ocupado={ocupado}/>}<p className="text-xs text-slate-500">Entregas registradas para este folio (hasta 100).</p></section>{detalle.cancelaciones.length>0&&<section className="rounded-xl border p-3 space-y-2"><h4 className="font-semibold">Flujo de cancelaciones y correcciones</h4>{detalle.cancelaciones.map(c=><div key={c.id} className="border-b pb-2 text-sm"><Estado valor={c.estado}/><p className="mt-1">{fecha(c.solicitado_at)} · {c.motivo}</p>{c.resolucion&&<p>{c.resolucion}</p>}{c.reemplazo_id&&c.reemplazo_id!==detalle.id&&<button type="button" disabled={ocupado} className="break-all underline" onClick={()=>void abrir(c.reemplazo_id!)}>Consultar corrección {c.reemplazo_id}</button>}</div>)}</section>}
           {detalle.secciones.map((s,i)=><section className="rounded-xl border p-4" key={i}><h4 className="font-semibold bg-slate-700 text-white px-3 py-2 rounded-t">{s.titulo}</h4><div className="divide-y">{s.campos.map(c=><div className="grid gap-1 p-3 sm:grid-cols-[2fr_3fr] odd:bg-slate-50" key={c.clave}><p className="text-sm text-slate-600 font-medium">{c.etiqueta}</p><div><p className="text-sm whitespace-pre-wrap break-words">{c.valor}</p>{c.evidencias.length>0&&<button type="button" className="text-xs underline" onClick={()=>setTab('evidencias')}>{c.evidencias.length} evidencia(s)</button>}</div></div>)}</div></section>)}
         </div>}
         {tab==='evidencias'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{evidencias.length?evidencias.map(e=><EvidenciaVista key={e.id} rid={detalle.id} e={e}/>):<p className="text-sm text-slate-500">No hay evidencias registradas.</p>}</div>}
