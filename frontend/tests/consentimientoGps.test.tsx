@@ -77,6 +77,24 @@ describe('ACMA 0.1.7 · permiso persistente y privacidad de ubicación', () => {
     expect(localStorage.getItem(claveConsentimientoGps(ID))).toBe('1')
   })
 
+  it('no abre el diálogo de GPS mientras recupera una autorización vigente', async () => {
+    localStorage.setItem(claveConsentimientoGps(ID), '1')
+    const { getCurrentPosition } = simularGps()
+    let continuar: (() => void) | undefined
+    getCurrentPosition.mockImplementationOnce(ok => {
+      continuar = () => ok({
+        coords: { latitude: 25.54, longitude: -103.42, accuracy: 15, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+        timestamp: Date.now(), toJSON: () => ({})
+      } as GeolocationPosition)
+    })
+    entrar('/mi-ubicacion')
+    await waitFor(() => expect(getCurrentPosition).toHaveBeenCalled())
+    expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument()
+    expect(screen.getByText('Verificando sesión y permisos…')).toBeInTheDocument()
+    act(() => continuar?.())
+    await waitFor(() => expect(screen.queryByText('Verificando sesión y permisos…')).not.toBeInTheDocument())
+  })
+
   it('el técnico no puede detener GPS y seguir trabajando; si se apaga conserva autorización', async () => {
     localStorage.setItem(claveConsentimientoGps(ID), '1')
     const { apagarGps } = simularGps()
