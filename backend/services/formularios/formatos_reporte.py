@@ -28,7 +28,6 @@ def excel(d):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.drawing.image import Image
-    from openpyxl.utils import get_column_letter
     wb=Workbook()
     ws=wb.active; ws.title="Reporte"
     ws.sheet_view.showGridLines=False
@@ -59,6 +58,7 @@ def excel(d):
                     im=Image(raw)
                     escala=min(1,450/im.width,220/im.height)
                     im.width*=escala; im.height*=escala
+                    fila(["Vista de evidencia",""])
                     ws.add_image(im,f"B{ws.max_row}")
                     ws.row_dimensions[ws.max_row].height=max(36,im.height*.75+8)
     ws.freeze_panes="B2"

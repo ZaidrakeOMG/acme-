@@ -94,7 +94,6 @@ async def guardar(db, actor, rid, datos, request):
 async def documento(db,actor,rid,datos):
     d=await bitacoras.detalle(db,actor,rid,incluir_imagenes=datos.evidencias)
     orden=validar_campos(d,datos)
-    pos={k:i for i,k in enumerate(orden)}
     secciones=[]
     # Conserva el orden explícito, incluso cuando el usuario intercala secciones.
     campos={c["clave"]:(s["titulo"],c) for s in d["secciones"] for c in s["campos"]}
