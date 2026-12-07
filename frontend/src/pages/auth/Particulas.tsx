@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
+import { movimientoActual, suscribirMovimiento } from '../../services/temaApariencia'
 
 /** Fondo inspirado en la referencia visual de ARY: filamentos suaves y puntos de luz.
- * Sin canvas, dependencias externas ni ciclos JS permanentes. */
+ * Motor SVG con reloj de animación independiente del puntero y del CSS. */
 export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acceso' }) {
   const ref = useRef<SVGSVGElement>(null)
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
@@ -27,6 +28,45 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     let ultima: { x: number; y: number } | null = null
     let primerPlano = true
     let intersecta = true
+    let animacion: number | null = null
+    let ultimoTiempo = 0
+    let tiempo = 0
+    const filamentos = svg.querySelector<SVGGElement>('.acma-filamentos')
+    const grupos = Array.from(svg.querySelectorAll<SVGGElement>('.acma-polvo-luz'))
+    const activo = () => primerPlano && intersecta && !document.hidden
+    const animar = () => movimientoActual() === 'animado' ||
+      (movimientoActual() === 'sistema' && !reducir?.matches)
+    function dibujarOndas(t: number) {
+      // Atributos SVG, sin keyframes CSS que puedan anular el desplazamiento.
+      filamentos?.setAttribute('transform',
+        'translate(' + (Math.sin(t * .85) * 30).toFixed(2) + ' ' + (Math.sin(t * 1.15) * 22).toFixed(2) + ')')
+      grupos.forEach((g,i) => {
+        const fase = t * (.7 + i * .14) + i * 2.1
+        g.setAttribute('transform', 'translate(' + (Math.sin(fase) * 23).toFixed(2) + ' ' + (Math.cos(fase * .93) * 17).toFixed(2) + ')')
+      })
+    }
+    function tick(ahora: number) {
+      animacion = null
+      if (!activo() || !animar()) return
+      if (ultimoTiempo) tiempo += Math.min(100, Math.max(0, ahora - ultimoTiempo)) / 1000
+      ultimoTiempo = ahora
+      dibujarOndas(tiempo)
+      animacion = requestAnimationFrame(tick)
+    }
+    function ajustarAnimacion() {
+      const mover = activo() && animar()
+      svg?.setAttribute('data-movimiento', mover ? 'animado' : 'reducido')
+      if (mover && animacion === null) {
+        ultimoTiempo = 0
+        animacion = requestAnimationFrame(tick)
+      } else if (!mover && animacion !== null) {
+        cancelAnimationFrame(animacion); animacion = null; ultimoTiempo = 0
+      }
+      if (!animar()) {
+        filamentos?.removeAttribute('transform')
+        grupos.forEach(g => g.removeAttribute('transform'))
+      }
+    }
 
     function pintar() {
       frame = null
@@ -47,8 +87,8 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       }
       luz?.setAttribute('cx', String(pos.x))
       luz?.setAttribute('cy', String(pos.y))
-      const dx = reducir?.matches ? 0 : (pos.x / ancho - .5) * 60
-      const dy = reducir?.matches ? 0 : (pos.y / alto - .5) * 30
+      const dx = !animar() ? 0 : (pos.x / ancho - .5) * 95
+      const dy = !animar() ? 0 : (pos.y / alto - .5) * 54
       grupo?.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')')
       puntos.forEach(n => {
         const x = Number(n.getAttribute('cx')), y = Number(n.getAttribute('cy'))
@@ -75,6 +115,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       const activo = primerPlano && intersecta && !document.hidden
       svg.toggleAttribute('data-en-pausa', !activo)
       if (!activo) limpiar()
+      ajustarAnimacion()
     }
     function pausa() { primerPlano = false; actividad() }
     function reanuda() { primerPlano = true; actividad() }
@@ -94,8 +135,13 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     window.addEventListener('acma:resume', reanuda)
     window.addEventListener('blur', limpiar)
     document.addEventListener('visibilitychange', actividad)
+    const cancelarPreferencia = suscribirMovimiento(ajustarAnimacion)
+    reducir?.addEventListener?.('change', ajustarAnimacion)
     actividad()
     return () => {
+      cancelarPreferencia()
+      reducir?.removeEventListener?.('change', ajustarAnimacion)
+      if (animacion !== null) cancelAnimationFrame(animacion)
       limpiar()
       observador?.disconnect()
       zona.removeEventListener('pointerenter', mover)
@@ -112,7 +158,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
   }, [ancho, alto])
 
   return <svg ref={ref} className={'acma-ondas-ary acma-ondas-' + variante}
-    data-efecto="ary-luz-v2" viewBox={'0 0 ' + ancho + ' ' + alto} preserveAspectRatio="xMidYMid slice"
+    data-efecto="ary-motor-v3" viewBox={'0 0 ' + ancho + ' ' + alto} preserveAspectRatio="xMidYMid slice"
     aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id={id + 'onda'} x1="0%" y1="0%" x2="100%" y2="0%">

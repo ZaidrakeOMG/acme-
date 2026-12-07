@@ -50,3 +50,28 @@ function suscribir(fn: () => void) {
 export function useTemaApariencia() {
   return useSyncExternalStore(suscribir, () => tema, () => 'claro' as TemaApariencia)
 }
+
+
+export type PreferenciaMovimiento = 'sistema' | 'animado' | 'reducido'
+const CLAVE_MOVIMIENTO = 'acma.apariencia.movimiento.v2'
+const oyentesMovimiento = new Set<() => void>()
+export function leerMovimiento(): PreferenciaMovimiento {
+  try {
+    const v = localStorage.getItem(CLAVE_MOVIMIENTO)
+    return v === 'animado' || v === 'reducido' ? v : 'sistema'
+  } catch { return 'sistema' }
+}
+let movimiento = leerMovimiento()
+export function cambiarMovimiento(nuevo: PreferenciaMovimiento) {
+  movimiento = nuevo
+  try { localStorage.setItem(CLAVE_MOVIMIENTO, nuevo) } catch { /* conservar en memoria */ }
+  oyentesMovimiento.forEach(fn => fn())
+}
+export function movimientoActual(): PreferenciaMovimiento { return movimiento }
+export function suscribirMovimiento(fn: () => void) {
+  oyentesMovimiento.add(fn)
+  return () => { oyentesMovimiento.delete(fn) }
+}
+export function useMovimiento() {
+  return useSyncExternalStore(suscribirMovimiento, movimientoActual, () => 'sistema' as PreferenciaMovimiento)
+}
