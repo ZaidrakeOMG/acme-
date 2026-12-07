@@ -209,11 +209,13 @@ interface Opciones {
   params?: Record<string, string | number | boolean | null | undefined>
   formulario?: FormData
   sinAuth?: boolean
+  signal?: AbortSignal
 }
 
 export async function api<T>(ruta: string, opciones: Opciones = {}, reintento = true): Promise<T> {
   if (soloLocal && !ruta.startsWith('/auth/')) throw new ErrorAPI(0, { codigo:'SIN_CONEXION', mensaje:'Sesión local; se requiere reconectar y validar el acceso.' })
-  const { metodo = 'GET', cuerpo, params, formulario, sinAuth } = opciones
+  const { metodo = 'GET', cuerpo, params, formulario, sinAuth, signal } = opciones
+  if (signal?.aborted) throw new ErrorAPI(0, { codigo: 'CANCELADA', mensaje: 'Consulta cancelada' })
   const consulta = params
     ? '?' +
       new URLSearchParams(
@@ -233,8 +235,10 @@ export async function api<T>(ruta: string, opciones: Opciones = {}, reintento = 
       headers: { ...headers, ...(ruta.startsWith('/auth/') ? cabecerasCsrf() : {}) },
       credentials: 'same-origin',
       body: formulario ?? (cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined),
+      signal,
     })
   } catch {
+    if (signal?.aborted) throw new ErrorAPI(0, { codigo: 'CANCELADA', mensaje: 'Consulta cancelada' })
     throw new ErrorAPI(0, { codigo: 'SIN_CONEXION', mensaje: 'No hay conexión con el servidor' })
   }
 
