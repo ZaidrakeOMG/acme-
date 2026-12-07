@@ -69,6 +69,18 @@ async function entrar(rol: Rol, ruta: string, rutas: Parameters<typeof simularAp
 }
 
 describe('Folios', () => {
+  it('distingue equipos sin contrato vigente y conserva el bloqueo', async () => {
+    await entrar('operador', '/folios/nuevo', {
+      'GET /api/catalogos/equipos': (_c, url) => ({ json: url.searchParams.get('con_contrato') === 'true' ? [] : [{ ...equipo, con_contrato_activo: false }] }),
+    })
+    await screen.findByRole('heading', { name: 'Nuevo folio' })
+    await userEvent.type(screen.getByRole('combobox', { name: 'Unidad de negocio' }), 'cen')
+    await userEvent.click(await screen.findByRole('button', { name: /SUC-001/ }))
+    expect(await screen.findByText(/Hay equipos activos, pero ninguno tiene contrato vigente/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Equipo')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Volver a consultar equipos' })).toBeInTheDocument()
+  })
+
   it('captura completa con selector de UN, equipo con contrato, tipo de falla y confirmación obligatoria de UN', async () => {
     const llamadas = await entrar('operador', '/folios/nuevo', {
       'GET /api/catalogos/equipos': (_c, url) => ({ json: url.searchParams.get('con_contrato') === 'true' && url.searchParams.get('un_id') === UN1 ? [equipo] : [] }),
