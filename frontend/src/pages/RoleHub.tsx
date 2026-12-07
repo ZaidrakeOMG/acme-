@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
 import { IconoAcma } from '../components/IconosAcma'
@@ -32,6 +32,9 @@ function RedOperaciones() {
     </g>
     <path className="acma-hub-traza" d="M0 280 H95 L180 335 300 295 390 340 490 300 570 340 H600" />
     <path className="acma-hub-traza acma-hub-traza-2" d="M0 110 H30 L100 55 170 100 240 35 300 90 390 50 470 105 550 35 H600" />
+    <g className="acma-hub-flotante acma-hub-flotante-1"><circle cx="150" cy="125" r="4" /><circle cx="150" cy="125" r="10" className="acma-hub-halo" /></g>
+    <g className="acma-hub-flotante acma-hub-flotante-2"><circle cx="345" cy="75" r="3.5" /><circle cx="345" cy="75" r="8" className="acma-hub-halo" /></g>
+    <g className="acma-hub-flotante acma-hub-flotante-3"><circle cx="450" cy="260" r="4" /><circle cx="450" cy="260" r="10" className="acma-hub-halo" /></g>
   </svg>
 }
 
@@ -40,7 +43,39 @@ export function RoleHub() {
   const { usuario } = useAuth()
   const [buscar, setBuscar] = useState('')
   const [area, setArea] = useState<'Todos' | GrupoModulo>('Todos')
-  const [movimiento, setMovimiento] = useState(true)
+  // Respetar reducción de movimiento por defecto; permitir activar explícitamente.
+  const [preferencia, setPreferencia] = useState<boolean | null>(() => {
+    try {
+      const valor = localStorage.getItem('acma.movimiento.v1')
+      return valor === 'on' ? true : valor === 'off' ? false : null
+    } catch { return null }
+  })
+  const [reducido, setReducido] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
+  const [visible, setVisible] = useState(!document.hidden)
+  const [enPrimerPlano, setEnPrimerPlano] = useState(true)
+  useEffect(() => {
+    const consulta = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const cambio = () => setReducido(consulta?.matches ?? false)
+    const visibilidad = () => setVisible(!document.hidden)
+    const pausa = () => setEnPrimerPlano(false)
+    const reanuda = () => { setEnPrimerPlano(true); visibilidad() }
+    consulta?.addEventListener?.('change', cambio)
+    document.addEventListener('visibilitychange', visibilidad)
+    window.addEventListener('acma:pause', pausa)
+    window.addEventListener('acma:resume', reanuda)
+    return () => {
+      consulta?.removeEventListener?.('change', cambio)
+      document.removeEventListener('visibilitychange', visibilidad)
+      window.removeEventListener('acma:pause', pausa)
+      window.removeEventListener('acma:resume', reanuda)
+    }
+  }, [])
+  const movimiento = preferencia ?? !reducido
+  function alternarMovimiento() {
+    const siguiente = !movimiento
+    setPreferencia(siguiente)
+    try { localStorage.setItem('acma.movimiento.v1', siguiente ? 'on' : 'off') } catch { /* preferencia de sesión */ }
+  }
   const modulos = useMemo(() => usuario ? modulosDe(usuario.rol, usuario.modulos_habilitados) : [], [usuario?.rol, usuario?.modulos_habilitados])
   const consulta = buscar.trim().toLocaleLowerCase('es-MX')
   const visibles = modulos.filter(m => (area === 'Todos' || m.grupo === area) &&
@@ -54,7 +89,7 @@ export function RoleHub() {
 
   return (
     <div className="acma-hub space-y-6">
-      <section className={'acma-hub-portada relative isolate overflow-hidden text-white ' + (movimiento ? '' : 'acma-hub-pausado')}>
+      <section className={'acma-hub-portada relative isolate overflow-hidden text-white ' + (movimiento && visible && enPrimerPlano ? 'acma-hub-moviendo' : 'acma-hub-pausado')}>
         <RedOperaciones />
         <div className="acma-hub-sombra" aria-hidden="true" />
         <div className="relative z-10 grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-end lg:px-8 lg:py-7">
@@ -76,7 +111,7 @@ export function RoleHub() {
             <div><span className="block text-3xl font-semibold tabular-nums">{disponibles}</span><span className="text-xs text-white/85">Áreas de trabajo</span></div>
           </div>
         </div>
-        <button type="button" className="acma-hub-motion relative z-10 ml-5 mb-3 sm:ml-7 lg:ml-8" aria-pressed={!movimiento} onClick={() => setMovimiento(v => !v)}>{movimiento ? 'Pausar animación' : 'Activar animación'}</button>
+        <button type="button" className="acma-hub-motion relative z-10 ml-5 mb-3 sm:ml-7 lg:ml-8" aria-pressed={!movimiento} onClick={alternarMovimiento}>{movimiento ? 'Pausar animación' : 'Activar animación'}</button>
       </section>
 
       {usuario.mfa_obligatorio && !usuario.mfa_habilitado && (

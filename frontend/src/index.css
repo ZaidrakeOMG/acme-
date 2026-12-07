@@ -529,3 +529,34 @@ html[data-acma-tema="oscuro"] .acma-hub-tab[aria-pressed=true] { color: #ffb2c5;
   .acma-hub-motion { display: none; }
   .acma-hub :is(.acma-hub-accion,.acma-hub-icono,.acma-hub-flecha,.acma-hub-modulo) { transition: none; transform: none; }
 }
+
+
+/* Movimiento visible con control explícito y pausa en segundo plano (web + WebView). */
+.acma-hub-motion { display: inline-flex; align-items: center; padding: 0 .65rem; min-height: 44px; margin-bottom: .65rem; border: 1px solid rgb(255 255 255 / 40%); border-radius: .35rem; text-decoration: none; opacity: 1; }
+.acma-hub-red { width: 76%; }
+.acma-hub-malla { opacity: .9; animation: acma-hub-deriva-visible 4.5s ease-in-out infinite alternate; }
+.acma-hub-malla line { opacity: .52; }
+.acma-hub-nodo { animation: acma-hub-luz 2.2s ease-in-out infinite alternate; }
+.acma-hub-traza { stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 20 125; animation: acma-hub-flujo-visible 2s linear infinite; opacity: .95; }
+.acma-hub-traza-2 { animation-delay: -1s; }
+.acma-hub-flotante { fill: #fff; animation: acma-hub-flotar 3.8s ease-in-out infinite alternate; }
+.acma-hub-halo { fill: none; stroke: #ffd1da; stroke-width: 1.2; opacity: .7; }
+.acma-hub-flotante-2 { animation-delay: -1.4s; animation-direction: alternate-reverse; }
+.acma-hub-flotante-3 { animation-delay: -2.3s; }
+.acma-hub-sombra { background: linear-gradient(90deg,#9b142e 14%,rgb(155 20 46 / 89%) 34%,rgb(155 20 46 / 12%) 76%); }
+.acma-hub-pausado :is(.acma-hub-malla,.acma-hub-nodo,.acma-hub-traza,.acma-hub-flotante) { animation: none; }
+@keyframes acma-hub-deriva-visible { from { transform: translate(-22px,-12px); } to { transform: translate(25px,14px); } }
+@keyframes acma-hub-flujo-visible { from { stroke-dashoffset: 145; } to { stroke-dashoffset: 0; } }
+@keyframes acma-hub-flotar { from { transform: translate(-22px,24px); } to { transform: translate(42px,-28px); } }
+@media (max-width: 639px) {
+  .acma-hub-red { width: 100%; opacity: .8; }
+  .acma-hub-sombra { background: linear-gradient(90deg,rgb(155 20 46 / 88%),rgb(155 20 46 / 38%)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Solo se mueve si el usuario opta expresamente por activarlo en ACMA. */
+  .acma-hub-motion { display: inline-flex; }
+  .acma-hub-moviendo .acma-hub-malla { animation: acma-hub-deriva-visible 4.5s ease-in-out infinite alternate; }
+  .acma-hub-moviendo .acma-hub-nodo { animation: acma-hub-luz 2.2s ease-in-out infinite alternate; }
+  .acma-hub-moviendo .acma-hub-traza { animation: acma-hub-flujo-visible 2s linear infinite; }
+  .acma-hub-moviendo .acma-hub-flotante { animation: acma-hub-flotar 3.8s ease-in-out infinite alternate; }
+}
