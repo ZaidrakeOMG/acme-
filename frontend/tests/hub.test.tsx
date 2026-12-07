@@ -14,14 +14,14 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 }
 
 describe('RoleHub', () => {
-  it('la portada reactiva no exige activar animaciones ni ejecuta un bucle autónomo', async () => {
+  it('la portada tiene ondas y luces sin controles manuales, y reacciona al puntero', async () => {
     await entrarComo('superadmin')
     const portada = await screen.findByTestId('portada-interactiva')
-    expect(portada.querySelector('svg.acma-red-interactiva')).toBeInTheDocument()
+    expect(portada.querySelector('svg.acma-ondas-ary')).toBeInTheDocument()
     expect(portada).not.toHaveAttribute('data-interaccion')
     expect(screen.queryByRole('button', { name: 'Activar animación' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pausar animación' })).not.toBeInTheDocument()
-    const svg = portada.querySelector('svg.acma-red-interactiva')!
+    const svg = portada.querySelector('svg.acma-ondas-ary')!
     // jsdom no implementa la geometría SVG; simular una transformación identidad.
     Object.defineProperty(svg, 'getScreenCTM', { configurable: true, value: () => ({ inverse: () => ({}) }) })
     Object.defineProperty(svg, 'createSVGPoint', { configurable: true, value: () => ({
@@ -30,10 +30,11 @@ describe('RoleHub', () => {
     let pintar: FrameRequestCallback | undefined
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { pintar = cb; return 1 })
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    const nodo = svg.querySelector('[data-nodo]')!
+    expect(svg.querySelectorAll('.acma-filamentos path')).toHaveLength(15)
+    const nodo = svg.querySelector('[data-punto]')!
     const inicial = nodo.getAttribute('r')
     const evento = new Event('pointermove', { bubbles: true })
-    Object.defineProperties(evento, { clientX: { value: 30 }, clientY: { value: 60 } })
+    Object.defineProperties(evento, { clientX: { value: Number(nodo.getAttribute('cx')) }, clientY: { value: Number(nodo.getAttribute('cy')) } })
     portada.dispatchEvent(evento)
     expect(pintar).toBeDefined()
     pintar?.(0)
