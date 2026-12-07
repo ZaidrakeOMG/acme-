@@ -88,3 +88,17 @@ def test_gps_no_sale_en_bitacoras_ni_plantillas_publicables():
     p=reportes.normalizar({"campos":["llegada","actividad","gps_salida"]},privadas)
     assert p["campos"]==["actividad"]
     assert respuestas["llegada"]["lat"]==25.123456
+
+
+def test_respuestas_de_reporte_sin_json_crudo():
+    from services.formularios.bitacoras import texto
+    assert texto({"fusible":2,"contactor":1})=="Fusible: 2\nContactor: 1"
+    assert texto(["ruido","calor"])=="ruido, calor"
+    campo={"tipo":"seleccion_multiple","fuente_opciones":{"opciones":[{"valor":"f","etiqueta":"Fusible"}]}}
+    assert texto([{"valor":"f","cantidad":2}],campo)=="Fusible: 2"
+    assert texto({"minutos":45,"unidad":"compuesto","texto":"45 min"})=="45 min"
+    assert texto({"evidencias":2},{"tipo":"fotografia"})=="2 evidencia(s) adjunta(s)"
+    assert texto("2026-12-07T21:58:19.280184+00:00")=="07/12/2026 15:58"
+    assert texto(0)=="0" and texto(False)=="No"
+    assert texto([])=="Sin respuesta" and texto({})=="Sin respuesta"
+    assert "25.123" not in texto({"dato":{"lat":25.123,"lng":-103.456},"resultado":"Resuelto"})
