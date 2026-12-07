@@ -1,5 +1,6 @@
 """OAuth de Drive y pruebas de respaldo. Solo superadmin puede operar la integración."""
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from io import BytesIO
 from hmac import compare_digest
 import json
 import re
@@ -7,7 +8,7 @@ import secrets
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from redis.asyncio import Redis
@@ -26,6 +27,7 @@ from services.formularios import bitacoras
 
 router = APIRouter(prefix="/api/integraciones/google-drive", tags=["Integraciones"])
 ADMIN = requiere_rol(Rol.superadmin)
+LECTOR = requiere_rol(*bitacoras.ROLES)
 COOKIE = "acma_drive_state"
 PATH = "/api/integraciones/google-drive/callback"
 LOCK = "acma:google-drive:lock:v1"
@@ -40,20 +42,32 @@ def state_key(state):
 
 
 @router.get("/estado")
-async def estado(actor: Actor = Depends(ADMIN)):
+async def estado(actor: Actor = Depends(LECTOR)):
     base = {"configurado": svc.configurado(), "autorizado": False, "origen": svc.origen(),
             "carpeta": None, "mensaje": None}
     if not base["configurado"]:
-        return base
+        return estado_visible(base, actor)
     if not await svc.leer_credenciales():
-        return base
+        return estado_visible(base, actor)
     try:
         async with httpx.AsyncClient(timeout=25) as c:
             g = await svc.cliente_autorizado(c)
             base.update(autorizado=True, carpeta=await g.raiz())
     except ErrorAPI as e:
         base["mensaje"] = e.mensaje
-    return base
+    return estado_visible(base, actor)
+
+
+def estado_visible(base, actor):
+    if actor.es_superadmin:
+        return base
+    # Los usuarios de Bitácoras ven disponibilidad, no identificadores globales,
+    # URL de OAuth ni información de la cuenta empresarial.
+    carpeta = base.get("carpeta")
+    return {"configurado": base["configurado"], "autorizado": base["autorizado"],
+            "origen": "", "carpeta": {"lista": bool(carpeta and carpeta.get("lista")),
+                                      "id": None, "nombre": None},
+            "mensaje": "El respaldo no está disponible." if base.get("mensaje") else None}
 
 
 @router.post("/autorizar")
@@ -188,3 +202,90 @@ async def respaldar(rid: UUID, db: DB, actor: Actor = Depends(ADMIN)):
                 return await svc.respaldo_pdf(g, root, detalle, tecnico_id, pdf)
     except RedisError:
         raise ErrorAPI(503, "DRIVE_OCUPADO", "Hay otra operación en curso o Redis no está disponible.") from None
+
+
+async def registro_visible(db, actor, rid):
+    # Reutilizar exactamente la consulta de Bitácoras (incluye RLS y prestador).
+    fila = (await db.execute(bitacoras.consulta(actor).where(
+        FormularioRespuesta.id == rid))).one_or_none()
+    if fila is None:
+        raise ErrorAPI(404, "NO_ENCONTRADO", "Bitácora no encontrada.")
+    return fila[0], bitacoras.ficha(fila)
+
+
+async def pdf_privado(g, registro, ficha):
+    root = exigir_raiz(await g.raiz())
+    return await svc.localizar_pdf(g, root, ficha, registro.respondido_por)
+
+
+@router.get("/documentos/{rid}/estado")
+async def estado_documento(rid: UUID, db: DB, actor: Actor = Depends(LECTOR)):
+    registro, ficha = await registro_visible(db, actor, rid)
+    if not svc.configurado() or not await svc.leer_credenciales():
+        return {"estado": "no_disponible"}
+    async with httpx.AsyncClient(timeout=25) as c:
+        g = await svc.cliente_autorizado(c)
+        fid = await pdf_privado(g, registro, ficha)
+        return {"estado": "respaldado" if fid else "pendiente"}
+
+
+@router.get("/documentos/{rid}/pdf")
+async def descargar_respaldo(rid: UUID, db: DB, actor: Actor = Depends(LECTOR)):
+    registro, ficha = await registro_visible(db, actor, rid)
+    svc.exigir_config()
+    async with httpx.AsyncClient(timeout=45) as c:
+        g = await svc.cliente_autorizado(c)
+        fid = await pdf_privado(g, registro, ficha)
+        if not fid:
+            raise ErrorAPI(404, "DRIVE_SIN_RESPALDO", "Todavía no existe un PDF respaldado.")
+        archivo = await g.pdf_bytes(fid)
+    # Se entrega por ACMA, nunca se devuelve un enlace directo ni un token Google.
+    return Response(archivo, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="bitacora-{rid}.pdf"',
+        "Cache-Control": "no-store",
+    })
+
+
+def construir_excel(filas):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Bitácoras"
+    ws.append(["ID", "Formulario", "Técnico", "Unidad", "Código unidad", "Fecha de envío (local)", "Origen"])
+    for celda in ws[1]:
+        celda.font = Font(bold=True, color="FFFFFF")
+        celda.fill = PatternFill("solid", fgColor="29313B")
+    for ficha in filas:
+        valores = [ficha["id"], ficha["formulario"], ficha["tecnico"], ficha["unidad"],
+                   ficha["codigo_unidad"],
+                   datetime.fromisoformat(ficha["enviado_at"]).astimezone(bitacoras.ZONA).strftime("%Y-%m-%d %H:%M:%S"),
+                   ficha["origen"]]
+        ws.append([str(v or "") for v in valores])
+        for celda in ws[ws.max_row]:
+            # Evita fórmulas inyectadas mediante nombres o texto capturado.
+            celda.data_type = "s"
+            celda.alignment = Alignment(vertical="top", wrap_text=True)
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    for i, ancho in enumerate([38, 36, 30, 30, 18, 26, 22], 1):
+        ws.column_dimensions[get_column_letter(i)].width = ancho
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+@router.get("/exportar")
+async def exportar_registro(db: DB, actor: Actor = Depends(LECTOR),
+                            buscar: str = Query("", max_length=150),
+                            desde: date | None = None, hasta: date | None = None):
+    # Exportar únicamente las filas que el actor puede consultar en ACMA.
+    resultado = await bitacoras.listar(db, actor, buscar, desde, hasta, 1, 5001)
+    if resultado["total"] > 5000:
+        raise ErrorAPI(422, "BITACORAS_LIMITE", "Acota los filtros para exportar hasta 5,000 registros.")
+    contenido = await run_in_threadpool(construir_excel, resultado["filas"])
+    return Response(contenido, media_type=svc.XLSX, headers={
+        "Content-Disposition": 'attachment; filename="bitacoras.xlsx"',
+        "Cache-Control": "no-store",
+    })

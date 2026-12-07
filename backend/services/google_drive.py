@@ -256,6 +256,27 @@ class Google:
         xid = await self.archivo(parent, "Registro de prueba.xlsx", "acma-prueba-xlsx-v1", XLSX, export.content)
         return sid, xid
 
+    async def pdf_bytes(self, fid):
+        meta = await self.meta(fid)
+        if (not meta or meta.get("trashed") or meta.get("mimeType") != "application/pdf"
+                or not 0 < int(meta.get("size", "0")) <= 40 * 1024 * 1024):
+            raise ErrorAPI(409, "DRIVE_ARCHIVO", "El PDF no está disponible o supera el tamaño permitido.")
+        # Límite también durante la lectura, no confiar solo en metadatos.
+        contenido = bytearray()
+        try:
+            async with self.client.stream("GET", DRIVE + "/files/" + fid,
+                                          params={"alt": "media"}, headers=self.headers) as r:
+                r.raise_for_status()
+                async for chunk in r.aiter_bytes():
+                    contenido.extend(chunk)
+                    if len(contenido) > 40 * 1024 * 1024:
+                        raise ErrorAPI(413, "DRIVE_ARCHIVO", "El PDF supera el tamaño permitido.")
+        except httpx.HTTPError:
+            raise ErrorAPI(502, "DRIVE_API", "No se pudo recuperar el PDF respaldado.") from None
+        if not contenido.startswith(b"%PDF-"):
+            raise ErrorAPI(502, "DRIVE_ARCHIVO", "El respaldo no contiene un PDF válido.")
+        return bytes(contenido)
+
     async def verificar_archivo(self, fid, parent, mime):
         data = await self.meta(fid)
         if (not data or data.get("trashed") or data.get("mimeType") != mime
@@ -299,3 +320,24 @@ async def respaldo_pdf(g, root, detalle, tecnico_id, pdf):
     fid = await g.archivo(f["id"], "bitacora-" + rid + ".pdf", "pdf-" + rid, "application/pdf", pdf)
     await g.verificar_archivo(fid, f["id"], "application/pdf")
     return {"archivo_id": fid, "carpeta_id": f["id"]}
+
+
+async def localizar_pdf(g, root, detalle, tecnico_id):
+    """Buscar sin crear nada, verificando cada padre desde la raíz autorizada."""
+    rid, tid = str(detalle["id"]), str(tecnico_id)
+    anio, mes = fecha_carpeta(detalle["enviado_at"])
+    parent = root
+    for tag in ("tecnico-" + tid, "anio-" + anio, "mes-" + anio + "-" + mes, "registro-" + rid):
+        f = await g.buscar(tag, parent)
+        if not f:
+            return None
+        if f.get("mimeType") != FOLDER or parent not in f.get("parents", []):
+            raise ErrorAPI(409, "DRIVE_TIPO", "Estructura de respaldo inválida.")
+        parent = f["id"]
+    f = await g.buscar("pdf-" + rid, parent)
+    if not f:
+        return None
+    if f.get("mimeType") != "application/pdf" or parent not in f.get("parents", []):
+        raise ErrorAPI(409, "DRIVE_TIPO", "El respaldo no corresponde al documento esperado.")
+    await g.verificar_archivo(f["id"], parent, "application/pdf")
+    return f["id"]

@@ -26,6 +26,7 @@ _PREFIJOS = (
     ("/api/auditoria", "auditoria"),
     ("/api/catalogos", "catalogos"),
     ("/api/formularios/bitacoras", "bitacoras"),
+    ("/api/integraciones/google-drive", "bitacoras"),
     ("/api/formularios", "formularios"),
     ("/api/biblioteca", "biblioteca"),
     ("/api/operacion", "operaciones"),

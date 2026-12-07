@@ -39,3 +39,22 @@ reintentos, y validación de aislamiento de clientes antes de activarlos.
 Antes de producción: rotar las credenciales expuestas, revisar almacenamiento
 privado, OAuth (publicación), tiempos de ejecución, acceso de superadmin y las
 pruebas de integración. El destino global se autoriza solo por superadmin.
+
+
+## Acceso de usuarios
+
+Los usuarios que ya pueden entrar a Bitácoras (superadmin, admin_prestador,
+mesa_control, sujetos a su selección de módulos y RLS) ven disponibilidad de
+Drive y pueden consultar el estado de una bitácora y descargar su PDF respaldado
+a través de ACMA. No necesitan una cuenta de Google. No se exponen IDs de Drive,
+credenciales o enlaces directos a usuarios no administradores. La exportación
+XLSX usa las filas visibles de ACMA y sus filtros (máximo 5,000); no representa
+una sincronización de Google Sheets. Solo superadmin autoriza, configura, prueba
+y respalda manualmente. No se amplían roles existentes ni límites entre clientes.
+
+## Diseño
+
+Se conserva React y la identidad de ACMA. El marco de autenticación tiene una
+red SVG de partículas decorativas con animación breve, sin CDN ni nuevas
+dependencias, compatible con movimiento reducido. Se simplifican superficies,
+menú lateral y jerarquía del área de trabajo.
