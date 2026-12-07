@@ -3,7 +3,7 @@ from core.errors import ErrorAPI
 
 MODULOS_VALIDOS = frozenset({
     "usuarios", "tenants", "prestadores", "unidades", "contratos", "alertas",
-    "capacitacion", "auditoria", "catalogos", "formularios", "mis_formularios", "bitacoras",
+    "capacitacion", "auditoria", "catalogos", "formularios", "mis_formularios", "bitacoras", "cancelaciones_formularios",
     "biblioteca", "operaciones", "folios", "app_campo", "preventivos",
     "reasignaciones", "minuta", "seguimiento", "clasificacion", "notificaciones",
     "mensajeria", "trabajos_especiales", "oc_activos", "inventario",
@@ -26,6 +26,7 @@ _PREFIJOS = (
     ("/api/auditoria", "auditoria"),
     ("/api/catalogos", "catalogos"),
     ("/api/formularios/bitacoras", "bitacoras"),
+    ("/api/formularios/cancelaciones", "cancelaciones_formularios"),
     ("/api/integraciones/google-drive", "bitacoras"),
     ("/api/formularios", "formularios"),
     ("/api/biblioteca", "biblioteca"),

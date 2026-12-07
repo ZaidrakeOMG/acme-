@@ -550,14 +550,15 @@ async def enviar(db: AsyncSession, actor: Actor, r: FormularioRespuesta, request
     r.estado = EstadoRespuesta.enviado
     r.inmutable = True
     await db.flush()
-    if r.origen == OrigenRespuesta.folio_atencion:
+    es_correccion = bool(r.contexto_json.get("corrige"))
+    if r.origen == OrigenRespuesta.folio_atencion and not es_correccion:
         from services import hallazgos_service  # P07: campos con genera_hallazgo → hallazgos de la minuta
 
         await hallazgos_service.desde_respuesta(db, actor, r, esquema)
         from services import oc_activos_service  # P08 §6.10.7: el técnico clasifica el folio como instalación de activo
 
         await oc_activos_service.desde_respuesta(db, actor, r, esquema, origen="atencion", request=request)
-    if r.origen in (OrigenRespuesta.folio_atencion, OrigenRespuesta.preventivo):
+    if r.origen in (OrigenRespuesta.folio_atencion, OrigenRespuesta.preventivo) and not es_correccion:
         from services import medidores_service  # F2-04 §6.9.2: campos con `lectura_medidor` → lectura del equipo
 
         await medidores_service.desde_respuesta(db, actor, r, esquema)

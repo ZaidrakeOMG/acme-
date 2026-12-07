@@ -693,9 +693,11 @@ async def historial(db: AsyncSession, folio: Folio) -> list[dict[str, Any]]:
 async def _vinculo(db: AsyncSession, v) -> dict[str, Any] | None:
     if v is None:
         return None
-    r = await db.get(FormularioRespuesta, v.respuesta_id)
+    from services.formularios.cancelaciones import vigente
+    rid = await vigente(db,v.respuesta_id)
+    r = await db.get(FormularioRespuesta, rid)
     f = await db.get(Formulario, v.formulario_id)
-    return {"respuesta_id": v.respuesta_id, "formulario_id": v.formulario_id, "formulario_nombre": f.nombre if f else None,
+    return {"respuesta_id": rid, "formulario_id": v.formulario_id, "formulario_nombre": f.nombre if f else None,
             "version_formulario": v.version_formulario, "timestamp": v.timestamp, "respuestas_json": r.respuestas_json if r else {}}
 
 

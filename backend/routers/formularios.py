@@ -25,7 +25,7 @@ from schemas.formularios import (
 )
 from services import auditoria
 from services.almacenamiento import obtener_almacenamiento
-from services.formularios import servicio as svc, bitacoras, reportes
+from services.formularios import servicio as svc, bitacoras, reportes, cancelaciones
 
 router = APIRouter(prefix="/api/formularios", tags=["Formularios"], responses=RESPUESTAS_ERROR)
 
@@ -101,6 +101,30 @@ async def pdf_personalizado(rid: UUID, datos: reportes.Diseno, db: DB, actor: Ac
 @router.post("/bitacoras/{rid}/reportes/enviar")
 async def enviar_reporte(rid: UUID, datos: reportes.Envio, request: Request, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
     return await reportes.enviar(db,actor,rid,datos,request)
+
+@router.get("/cancelaciones")
+async def cancelaciones_admin(db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    return await cancelaciones.listar(db,actor)
+
+@router.post("/cancelaciones/{cid}/resolver")
+async def resolver_cancelacion(cid: UUID, datos: cancelaciones.Decision, request: Request, db: DB, actor: Actor = Depends(LECTURA_BITACORAS)):
+    return await cancelaciones.decidir(db,actor,cid,datos,request)
+
+@router.get("/mis-cancelaciones")
+async def mis_cancelaciones(db: DB, actor: Actor = Depends(requiere_rol(Rol.tecnico)), respuesta_id: UUID | None = None):
+    return await cancelaciones.listar(db,actor,respuesta_id,propias=True)
+
+@router.post("/respuestas/{rid}/cancelacion")
+async def solicitar_cancelacion(rid: UUID, datos: cancelaciones.Solicitud, request: Request, db: DB, actor: Actor = Depends(requiere_rol(Rol.tecnico))):
+    return await cancelaciones.solicitar(db,actor,rid,datos,request)
+
+@router.get("/respuestas/{rid}/esquema")
+async def esquema_respuesta(rid: UUID, db: DB, actor: ActorActual):
+    r=await svc.obtener_respuesta(db,actor,rid)
+    v=await db.get(FormularioVersion,r.version_id)
+    if v is None:
+        raise no_encontrado("Versión")
+    return v.esquema_json
 
 # ------------------------------------------------------------------ catálogo
 

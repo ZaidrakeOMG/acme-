@@ -11,7 +11,7 @@ from core.config import config
 
 celery_app = Celery("acma", broker=config.celery_broker_url, backend=config.celery_result_backend, include=["workers.tareas", "workers.tareas.preventivos", "workers.tareas.notificaciones", "workers.tareas.minuta",
                             "workers.tareas.costos", "workers.tareas.sla", "workers.tareas.medidores",
-                            "workers.tareas.criticidad", "workers.tareas.rutas"])
+                            "workers.tareas.criticidad", "workers.tareas.rutas", "workers.tareas.bitacoras"])
 celery_app.conf.update(
     timezone="America/Mexico_City",
     enable_utc=True,
@@ -23,6 +23,7 @@ celery_app.conf.update(
     result_expires=3600,
     broker_connection_retry_on_startup=True,
     beat_schedule={
+        "avisar-cancelaciones": {"task":"acma.avisar_cancelaciones","schedule":30.0},
         "avisos-vencimiento": {"task": "acma.avisos_vencimiento", "schedule": 60.0},
         "evaluar-alertas": {"task": "acma.evaluar_alertas", "schedule": 60.0},
         "timeouts-aprobacion": {"task": "acma.evaluar_timeouts_aprobacion", "schedule": 60.0},

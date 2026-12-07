@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.dependencias import Actor
@@ -137,6 +137,9 @@ async def requisitos_cierre(db: AsyncSession, folio: Folio) -> list[str]:
     atencion = (await db.execute(select(FolioFormularioAtencion.id).where(FolioFormularioAtencion.folio_id == folio.id))).first()
     if atencion is None:
         faltan.append("formulario_atencion")
+    if (await db.execute(text("""SELECT 1 FROM formulario_cancelaciones c LEFT JOIN formulario_respuestas r ON r.id=c.reemplazo_id
+        WHERE c.folio_id=:folio AND (c.estado='pendiente' OR (c.estado='aprobada' AND r.estado!='enviado')) LIMIT 1"""),{"folio":folio.id})).first():
+        faltan.append("correccion_formulario_pendiente")
     firma = (await db.execute(select(FolioEvidencia.id).where(
         FolioEvidencia.folio_id == folio.id, FolioEvidencia.tipo == TipoEvidenciaFolio.firma))).first()
     if firma is None:

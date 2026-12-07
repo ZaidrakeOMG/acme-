@@ -44,6 +44,8 @@ CANALES_POR_EVENTO: dict[str, list[str]] = {
     "oc_activo.pendiente": ["app", "push", "email"],
 }
 EVENTOS: dict[str, str] = {
+    "formulario.cancelacion_solicitada": "Solicitud de cancelación de formulario",
+    "formulario.cancelacion_resuelta": "Resolución de cancelación de formulario",
     "minuta.enviada": "Minuta del día enviada",
     "minuta.pendiente_validacion": "Minuta pendiente de validación",
     "minuta.respondida": "Minuta respondida por el Admin UN",

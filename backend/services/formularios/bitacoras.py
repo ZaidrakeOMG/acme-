@@ -153,6 +153,10 @@ async def detalle(db, actor, rid: UUID, incluir_imagenes: bool = False):
                 n += bool(imagen)
         adjuntos.setdefault(e.campo_clave, []).append({"nombre": e.nombre_original, "tipo": e.tipo.value,
             "etiqueta": e.etiqueta or "", "imagen": imagen, "nota": nota})
+    from services.formularios.cancelaciones import estado_respuesta
+    c=await estado_respuesta(db,r.id)
+    meta["estado_cancelacion"]=c["estado"] if c else None
+    meta["corrige"]=r.contexto_json.get("corrige")
     return {**meta, "secciones": secciones_de(version.esquema_json, r.respuestas_json, adjuntos)}
 
 CSS = """

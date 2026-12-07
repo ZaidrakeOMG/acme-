@@ -73,6 +73,8 @@ async def enviar(db, actor, rid, datos, request):
     if any(x in datos.asunto for x in "\r\n"):
         raise ErrorAPI(422,"ASUNTO_INVALIDO","El asunto no puede contener saltos de línea")
     d,r = await contexto(db,actor,rid)
+    if d.get("estado_cancelacion") in ("pendiente","aprobada"):
+        raise ErrorAPI(409,"FORMULARIO_EN_CANCELACION","No se puede enviar un formulario cancelado o en revisión; usa la corrección")
     archivo = await generar(db,actor,rid,datos)
     if len(archivo)>15*1024*1024:
         raise ErrorAPI(422,"PDF_GRANDE","El PDF supera 15 MB; selecciona menos evidencias")
