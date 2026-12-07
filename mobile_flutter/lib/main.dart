@@ -22,7 +22,7 @@ import 'firebase_options.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Color(0xFF24242C),
+    statusBarColor: Color(0xFF680E21),
     statusBarIconBrightness: Brightness.light,
     systemNavigationBarColor: Color(0xFFF9F7FA),
     systemNavigationBarIconBrightness: Brightness.dark,
@@ -39,7 +39,7 @@ class AplicacionAcma extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF9F2444),
+            seedColor: const Color(0xFFAC1833),
             surface: const Color(0xFFF9F7FA),
           ),
           useMaterial3: true,
@@ -51,7 +51,7 @@ class AplicacionAcma extends StatelessWidget {
           ),
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF9F2444),
+              backgroundColor: const Color(0xFFAC1833),
               foregroundColor: Colors.white,
               minimumSize: const Size(160, 48),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -177,7 +177,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
         'window.__acmaGpsNativoDisponible = true;'
-        'window.__acmaAppVersion = "0.1.10";',
+        'window.__acmaAppVersion = "0.1.11";',
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
@@ -468,7 +468,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
                 child: LinearProgressIndicator(
                   value: _progreso / 100,
                   minHeight: 3,
-                  color: const Color(0xFF9F2444),
+                  color: const Color(0xFFAC1833),
                   backgroundColor: const Color(0xFFF3DEE5),
                 )),
             if (_fallo)
@@ -534,12 +534,12 @@ class _PantallaAvisoAcma extends StatelessWidget {
                   color: const Color(0xFFFBE9EE),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Icon(icono, size: 29, color: const Color(0xFF9F2444)),
+                child: Icon(icono, size: 29, color: const Color(0xFFAC1833)),
               ),
               const SizedBox(height: 16),
               const Text('ACMA', style: TextStyle(
                 letterSpacing: 3, fontWeight: FontWeight.w900,
-                fontSize: 16, color: Color(0xFF9F2444),
+                fontSize: 16, color: Color(0xFFAC1833),
               )),
               const SizedBox(height: 15),
               Text(titulo, style: Theme.of(context).textTheme.titleLarge,

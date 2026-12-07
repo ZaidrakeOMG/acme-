@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { MODULOS, modulosDe } from '../src/config/modulos'
 import type { PerfilConTema, Rol } from '../src/types/api'
@@ -14,6 +14,19 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 }
 
 describe('RoleHub', () => {
+  it('permite activar la animación incluso con una preferencia previa de pausa y la conserva', async () => {
+    localStorage.setItem('acma.movimiento.v1', 'off')
+    await entrarComo('superadmin')
+    const activar = await screen.findByRole('button', { name: 'Activar animación' })
+    expect(activar.closest('section')).toHaveClass('acma-hub-pausado')
+    fireEvent.click(activar)
+    const pausar = screen.getByRole('button', { name: 'Pausar animación' })
+    expect(pausar.closest('section')).toHaveClass('acma-hub-moviendo')
+    expect(localStorage.getItem('acma.movimiento.v1')).toBe('on')
+    fireEvent.click(pausar)
+    expect(localStorage.getItem('acma.movimiento.v1')).toBe('off')
+  })
+
   it('superadmin ve los 27 módulos de Fase 1 y todos son enlaces construidos', async () => {
     await entrarComo('superadmin')
     await screen.findByRole('heading', { name: /Hola/ })
