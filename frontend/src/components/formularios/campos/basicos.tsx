@@ -14,7 +14,7 @@ export interface PropsCampo {
 const CLASE_INPUT = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-primario focus:ring-2 focus:ring-primario/20 disabled:bg-slate-50'
 
 function opcionesDe(campo: Campo, remotas?: OpcionCatalogo[]): Opcion[] {
-  if (campo.fuente_opciones?.origen === 'fija') return campo.fuente_opciones.opciones
+  if (campo.fuente_opciones?.origen === 'fija') return campo.fuente_opciones.opciones ?? []
   return (remotas ?? []).map((o) => ({ valor: o.valor, etiqueta: o.etiqueta, descripcion: o.descripcion ?? null, grupo: null, color: null }))
 }
 
@@ -60,7 +60,7 @@ export function Radio({ campo, valor, onChange, opciones, soloLectura }: PropsCa
 }
 
 export function BotonGrupo({ campo, valor, onChange, soloLectura }: PropsCampo) {
-  const lista = campo.fuente_opciones?.origen === 'fija' ? campo.fuente_opciones.opciones : []
+  const lista = campo.fuente_opciones?.origen === 'fija' ? campo.fuente_opciones.opciones ?? [] : []
   const grande = campo.config.tamano !== 'normal'
   return (
     <div role="group" aria-label={campo.etiqueta} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(lista.length, 5)}, minmax(0, 1fr))` }}>
@@ -83,7 +83,7 @@ export function ListaDesplegable({ campo, valor, onChange, opciones, aviso, solo
   const multiple = campo.config.seleccion === 'multiple'
   const [q, setQ] = useState('')
   const filtradas = useMemo(() => (q ? lista.filter((o) => o.etiqueta.toLowerCase().includes(q.toLowerCase())) : lista), [lista, q])
-  const seleccion = multiple ? ((valor as string[]) ?? []) : valor ? [valor as string] : []
+  const seleccion = multiple ? (Array.isArray(valor) ? valor.map(String) : typeof valor === 'string' && valor ? [valor] : []) : valor ? [String(valor)] : []
   return (
     <div className="space-y-2">
       {campo.config.busqueda && lista.length > 6 && (
@@ -114,7 +114,12 @@ export function OpcionMultiple({ campo, valor, onChange, opciones, aviso, soloLe
   const lista = opcionesDe(campo, opciones)
   const cfg = campo.config
   const contador = campo.tipo === 'seleccion_multiple' && cfg.contador_por_opcion
-  const seleccion = ((valor as unknown[]) ?? []).map((x) => (typeof x === 'object' && x !== null ? (x as { valor: string; cantidad?: number }) : { valor: String(x), cantidad: 1 }))
+  // Respuestas anteriores también pueden contener un mapa {opción: cantidad}.
+  // Adaptación exclusivamente visual: no modifica la respuesta almacenada.
+  const valores = Array.isArray(valor) ? valor : valor && typeof valor === 'object'
+    ? Object.entries(valor).map(([v,n])=>({valor:v,cantidad:typeof n==='number'?n:1}))
+    : valor == null || valor === '' ? [] : [valor]
+  const seleccion = valores.map((x) => (typeof x === 'object' && x !== null ? (x as { valor: string; cantidad?: number }) : { valor: String(x), cantidad: 1 }))
   const grupos = cfg.grupos_colapsables ? [...new Set(lista.map((o) => o.grupo ?? 'General'))] : [null]
   const [colapsados, setColapsados] = useState<Set<string>>(new Set())
 
