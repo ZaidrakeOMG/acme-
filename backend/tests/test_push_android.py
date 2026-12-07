@@ -28,3 +28,21 @@ async def test_token_android_vinculado_a_sesion(cliente_factory, datos):
             assert vigentes == 0
             await db.execute(text("DELETE FROM push_android WHERE token=:t"), {"t":token})
             await db.commit()
+
+
+
+def test_texto_push_operativo_y_privado():
+    from services.push_service import vista_push
+    assert vista_push("Folio asignado · ACMA-1", "Se asignó un técnico.", {"evento": "folio.asignado", "folio_id": "1"}) == ("Folio asignado · ACMA-1", "Se asignó un técnico.")
+    asunto, cuerpo = vista_push("Mensaje de cliente", "Contenido privado", {"evento": "chat.mensaje"})
+    assert "privado" not in cuerpo
+    assert "cliente" not in asunto.lower()
+
+
+def test_endpoint_push_solo_proveedores_conocidos():
+    from services.push_service import endpoint_permitido
+    assert endpoint_permitido("https://fcm.googleapis.com/fcm/send/demo")
+    assert endpoint_permitido("https://updates.push.services.mozilla.com/wpush/v2/demo")
+    assert not endpoint_permitido("http://fcm.googleapis.com/demo")
+    assert not endpoint_permitido("https://fcm.googleapis.com.evil.example/demo")
+    assert not endpoint_permitido("https://127.0.0.1/demo")

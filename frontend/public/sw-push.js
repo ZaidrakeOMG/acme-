@@ -1,15 +1,20 @@
-// Manejador de push PWA (P05): lo importa el service worker generado por vite-plugin-pwa (importScripts).
+// Push web: título y resumen del servidor, nunca HTML ni navegación externa.
 self.addEventListener('push', (evento) => {
-  let datos = { titulo: 'ACMA', cuerpo: '', datos: {} }
-  try { datos = evento.data ? evento.data.json() : datos } catch { datos.cuerpo = evento.data ? evento.data.text() : '' }
-  evento.waitUntil(self.registration.showNotification(datos.titulo || 'ACMA', { body: datos.cuerpo || '', icon: '/icono-192.png', badge: '/icono-192.png', data: datos.datos || {} }))
+  let carga = {}
+  try { carga = evento.data ? evento.data.json() : {} } catch { /* aviso genérico */ }
+  const titulo = typeof carga.titulo === 'string' && carga.titulo ? carga.titulo : 'ACMA'
+  const cuerpo = typeof carga.cuerpo === 'string' && carga.cuerpo ? carga.cuerpo : 'Tienes un nuevo aviso. Abre ACMA.'
+  evento.waitUntil(Promise.all([
+    self.registration.showNotification(titulo, { body: cuerpo, icon: '/icono-192.png', badge: '/icono-192.png', data: carga.datos || {} }),
+    self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(lista => lista.forEach(c => c.postMessage({tipo: 'acma:aviso'}))),
+  ]))
 })
 self.addEventListener('notificationclick', (evento) => {
   evento.notification.close()
-  const url = (evento.notification.data && evento.notification.data.url) || '/'
-  evento.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
-    const abierta = lista.find((c) => 'focus' in c)
-    if (abierta) { abierta.navigate(url); return abierta.focus() }
-    return self.clients.openWindow(url)
-  }))
+  let url = new URL('/notificaciones', self.location.origin)
+  try {
+    const destino = new URL(evento.notification.data?.url || '/notificaciones', self.location.origin)
+    if (destino.origin === self.location.origin && !destino.pathname.startsWith('/api/')) url = destino
+  } catch { /* bandeja por defecto */ }
+  evento.waitUntil(self.clients.openWindow(url.href))
 })

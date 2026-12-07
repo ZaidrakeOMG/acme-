@@ -20,6 +20,9 @@ async def destinatarios(folio):
         )))).scalars())
 
 async def avisar_folio(db, folio, evento, titulo, cuerpo="Consulta los detalles en ACMA."):
+    if cuerpo == "Consulta los detalles en ACMA.":
+        cuerpo = {"nuevo": "Se registró una nueva solicitud de mantenimiento.",
+                  "asignado": "Se asignó un técnico a la solicitud de mantenimiento."}.get(evento, cuerpo)
     ids=await destinatarios(folio)
     await notificaciones_service.notificar(db, "folio."+evento, ids, {"folio_id":str(folio.id)},
         asunto=f"{titulo} · {folio.numero_folio}", cuerpo=cuerpo, url=f"/folio-aviso/{folio.id}",

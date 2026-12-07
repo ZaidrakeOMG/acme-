@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Aviso, Boton, Campo, Encabezado, Insignia, Tarjeta } from '../components/ui'
-import { mensajeDeError } from '../services/api'
+import { api, mensajeDeError } from '../services/api'
+import { esPushAndroid } from '../services/pushAndroid'
 import {
   borrarMiTelefono, fijarConsentimiento, guardarMiTelefono, miTelefono, pedirCodigo, verificarTelefono,
 } from '../services/mensajeria'
@@ -26,7 +27,20 @@ export function Notificaciones() {
       setLista(await bandejaNotificaciones(soloNoLeidas, 100))
     } catch (e) { setError(mensajeDeError(e)) }
   }, [soloNoLeidas])
-  useEffect(() => { void cargar() }, [cargar])
+  useEffect(() => {
+    void cargar()
+    const actualizar = () => { if (!document.hidden) void cargar() }
+    const intervalo = window.setInterval(actualizar, 15000)
+    window.addEventListener('acma:resume', actualizar)
+    document.addEventListener('visibilitychange', actualizar)
+    navigator.serviceWorker?.addEventListener('message', actualizar)
+    return () => {
+      window.clearInterval(intervalo)
+      window.removeEventListener('acma:resume', actualizar)
+      document.removeEventListener('visibilitychange', actualizar)
+      navigator.serviceWorker?.removeEventListener('message', actualizar)
+    }
+  }, [cargar])
   useEffect(() => {
     void miTelefono().then(setTelefono).catch(e => setError(mensajeDeError(e)))
   }, [])
@@ -60,6 +74,7 @@ export function Notificaciones() {
           </ul>
         </div>
         <div className="space-y-5">
+          <AvisosDispositivo />
           <MiCelular telefono={telefono} alCambiar={setTelefono} alAvisar={setAviso} alFallar={setError} />
 
         </div>
@@ -184,4 +199,48 @@ function MiCelular({ telefono, alCambiar, alAvisar, alFallar }: {
       )}
     </Tarjeta>
   )
+}
+
+
+/** Notificaciones del sistema: autorización explícita del navegador o Android. */
+function AvisosDispositivo() {
+  const [estado, setEstado] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const android = esPushAndroid()
+  async function activar() {
+    setOcupado(true); setEstado('')
+    try {
+      if (android) {
+        setEstado('Autoriza las notificaciones de ACMA en Ajustes de Android y vuelve a la aplicación.')
+        return
+      }
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        setEstado('Este navegador no admite notificaciones push.')
+        return
+      }
+      const permiso = await Notification.requestPermission()
+      if (permiso !== 'granted') { setEstado('Permiso no concedido. Revisa los permisos del sitio en el navegador.'); return }
+      const clave = await api<{ clave_publica: string | null; habilitado: boolean }>('/push/clave-publica')
+      if (!clave.habilitado || !clave.clave_publica) { setEstado('El servidor aún no tiene activado el envío a escritorio.'); return }
+      const reg = await navigator.serviceWorker.getRegistration()
+      if (!reg?.active) { setEstado('Recarga ACMA para terminar de iniciar las notificaciones.'); return }
+      const valor = clave.clave_publica.replace(/-/g, '+').replace(/_/g, '/')
+      const bytes = Uint8Array.from(atob(valor.padEnd(Math.ceil(valor.length / 4) * 4, '=')), c => c.charCodeAt(0))
+      let suscripcion = await reg.pushManager.getSubscription()
+      const actual = suscripcion?.options.applicationServerKey
+      if (suscripcion && actual && (new Uint8Array(actual).join(',') !== bytes.join(','))) {
+        await suscripcion.unsubscribe(); suscripcion = null
+      }
+      suscripcion ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })
+      const json = suscripcion.toJSON()
+      await api('/push/suscripcion', { metodo: 'POST', cuerpo: { endpoint: suscripcion.endpoint, keys: json.keys } })
+      setEstado('Este navegador quedó registrado. Recibirás avisos según tus preferencias y permisos.')
+    } catch (e) { setEstado(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
+  return <Tarjeta titulo="Avisos del dispositivo">
+    <p className="mb-3 text-sm text-slate-600">{android ? 'Notificaciones de Android, incluso con ACMA en segundo plano.' : 'Recibe avisos de ACMA en el escritorio, con el título y un resumen operativo.'}</p>
+    <Boton variante="secundario" disabled={ocupado} onClick={() => void activar()}>{android ? 'Cómo activar en Android' : 'Activar avisos de escritorio'}</Boton>
+    {estado && <p role="status" className="mt-2 text-xs text-slate-600">{estado}</p>}
+  </Tarjeta>
 }

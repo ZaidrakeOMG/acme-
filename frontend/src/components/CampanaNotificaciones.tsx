@@ -11,10 +11,13 @@ export function CampanaNotificaciones() {
     let activo = true
     const cargar = () => noLeidas().then((r) => { if (activo) setN(r.no_leidas) }).catch(() => undefined)
     void cargar()
-    const t = setInterval(cargar, 60000)
+    const t = setInterval(() => { if (!document.hidden) void cargar() }, 15000)
     const alVolver = () => { if (document.visibilityState === 'visible') void cargar() }
     document.addEventListener('visibilitychange', alVolver)
-    return () => { activo = false; clearInterval(t); document.removeEventListener('visibilitychange', alVolver) }
+    window.addEventListener('acma:resume', cargar)
+    navigator.serviceWorker?.addEventListener('message', cargar)
+    return () => { activo = false; clearInterval(t); document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('acma:resume', cargar); navigator.serviceWorker?.removeEventListener('message', cargar) }
   }, [])
   return (
     <div className="relative flex items-center">
