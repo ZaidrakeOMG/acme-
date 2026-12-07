@@ -510,6 +510,10 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
   const bloqueado = !!usuario && !(modoOffline && recordado) && (gpsObligatorio ? !activo || !gpsConfirmado : !activo && solicitudVisible)
   const recuperacion = recordado && gpsObligatorio
   const comprobando = recuperacion && (!solicitudVisible && !avisoPermisos && !error || solicitandoPermisos || ocupado || (activo && !gpsConfirmado))
+  // La comprobación rutinaria con permiso previo no abre el diálogo de GPS.
+  // Conserva el bloqueo durante la verificación; solo pide intervención si hay un fallo.
+  const recuperandoSinIntervencion = bloqueado && recuperacion && !solicitudVisible && !avisoPermisos && !error
+
   async function salirSinGps() {
     saliendoRef.current = true
     generacionRef.current += 1
@@ -520,7 +524,10 @@ export function ProveedorMiUbicacion({ children }: { children: ReactNode }) {
   return (
     <Contexto.Provider value={{ activo, bloqueado, gpsObligatorio, ocupado, mensaje, error, iniciar, detener }}>
       {children}
-      {bloqueado && createPortal(
+      {recuperandoSinIntervencion && createPortal(
+        <div role="status" aria-live="polite" className="fixed inset-x-0 top-0 z-[1100] bg-white/95 py-2 text-center text-xs text-slate-600 shadow-sm">Verificando sesión y permisos…</div>, document.body
+      )}
+      {bloqueado && !recuperandoSinIntervencion && createPortal(
         <div className="fixed inset-0 z-[1100] flex items-center justify-center overflow-y-auto bg-slate-950/90 p-4"
           data-testid="solicitud-ubicacion-inicio">
           <section role="dialog" aria-modal="true" aria-labelledby="acma-permisos-titulo"

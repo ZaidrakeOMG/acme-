@@ -68,12 +68,31 @@ describe('ACMA 0.1.7 · permiso persistente y privacidad de ubicación', () => {
     localStorage.setItem(claveConsentimientoGps(ID), '1')
     const { getCurrentPosition, requestPermission } = simularGps()
     const llamadas = entrar('/mi-ubicacion')
+    expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument()
     await waitFor(() => expect(llamadas.some(x => x.clave === 'POST /api/mi-ubicacion/iniciar')).toBe(true))
     expect(getCurrentPosition).toHaveBeenCalled()
     expect(requestPermission).not.toHaveBeenCalled()
     expect(screen.queryByTestId('aviso-inicial-gps')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument())
     expect(localStorage.getItem(claveConsentimientoGps(ID))).toBe('1')
+  })
+
+  it('no abre el diálogo de GPS mientras recupera una autorización vigente', async () => {
+    localStorage.setItem(claveConsentimientoGps(ID), '1')
+    const { getCurrentPosition } = simularGps()
+    let continuar: (() => void) | undefined
+    getCurrentPosition.mockImplementationOnce(ok => {
+      continuar = () => ok({
+        coords: { latitude: 25.54, longitude: -103.42, accuracy: 15, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+        timestamp: Date.now(), toJSON: () => ({})
+      } as GeolocationPosition)
+    })
+    entrar('/mi-ubicacion')
+    await waitFor(() => expect(getCurrentPosition).toHaveBeenCalled())
+    expect(screen.queryByTestId('solicitud-ubicacion-inicio')).not.toBeInTheDocument()
+    expect(screen.getByText('Verificando sesión y permisos…')).toBeInTheDocument()
+    act(() => continuar?.())
+    await waitFor(() => expect(screen.queryByText('Verificando sesión y permisos…')).not.toBeInTheDocument())
   })
 
   it('el técnico no puede detener GPS y seguir trabajando; si se apaga conserva autorización', async () => {
