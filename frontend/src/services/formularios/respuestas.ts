@@ -176,6 +176,17 @@ export async function descargarEvidencia(respuestaId: string, evidenciaId: strin
   return descargar(`/formularios/respuestas/${await syncEngine.resolverId(respuestaId) ?? respuestaId}/evidencias/${evidenciaId}/archivo`)
 }
 
+/** Vista previa pequeña: no descarga originales remotos al abrir un formulario. */
+export async function descargarMiniaturaEvidencia(respuestaId: string, evidenciaId: string): Promise<Blob> {
+  const db = baseLocal
+  const local = await db.evidencias_pendientes.get(evidenciaId)
+  if (db !== baseLocal) throw sinRed()
+  if (local && local.respuesta_id === respuestaId) return local.blob
+  const id = await syncEngine.resolverId(respuestaId) ?? respuestaId
+  if (db !== baseLocal) throw sinRed()
+  return descargar(`/formularios/respuestas/${id}/evidencias/${evidenciaId}/miniatura`)
+}
+
 const cacheOpciones = new Map<string, Promise<{ opciones: OpcionCatalogo[]; aviso: string | null }>>()
 
 /** Opciones de un catálogo del sistema (con contexto y cascada), cacheadas por consulta. */
