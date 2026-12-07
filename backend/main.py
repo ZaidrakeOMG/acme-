@@ -8,6 +8,7 @@ from core.config import config
 from core.errors import registrar_manejadores
 from core.middleware import configurar_cors, instalar_middleware
 from core.observabilidad import configurar_logs, estado_dependencias
+from routers import google_drive
 from routers import (
     alertas, auditoria, auth, biblioteca, capacitacion, catalogos_equipos, catalogos_importar,
     catalogos_tecnicos, chat, configuracion, contratos, criticidad, medidores, mensajeria, operacion, rutas,
@@ -52,6 +53,7 @@ for modulo in (auth, usuarios, tenants, prestadores, unidades_negocio, grupos_un
 # F2-03: el WebSocket del tablero va fuera de `/api` (como el del chat de P05), por el proxy de desarrollo.
 app.include_router(operacion.router_ws)
 app.include_router(mi_ubicacion.router)
+app.include_router(google_drive.router)
 # F2-05: los modos de falla y las mitigaciones viven en sus propias rutas (§6.9.3), no bajo /api/criticidad.
 app.include_router(criticidad.router_modos)
 app.include_router(criticidad.router_mitigaciones)

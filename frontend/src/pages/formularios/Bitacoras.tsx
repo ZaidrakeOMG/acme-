@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
+import { GoogleDrivePanel } from './GoogleDrivePanel'
 import { Aviso, Boton, Campo, Encabezado, Modal, Tabla, Tarjeta } from '../../components/ui'
 import { useRecurso } from '../../hooks/useRecurso'
 import { api, descargar, mensajeDeError } from '../../services/api'
@@ -10,6 +12,9 @@ type Listado = { filas: Ficha[]; total: number; pagina: number; limite: number }
 const fecha = (v: string) => new Date(v).toLocaleString('es-MX', { timeZone: 'America/Monterrey' })
 
 export function Bitacoras() {
+  const { usuario } = useAuth()
+  const [driveListo, setDriveListo] = useState(false)
+  const [respaldo, setRespaldo] = useState<string | null>(null)
   const [buscar, setBuscar] = useState('')
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
@@ -30,9 +35,19 @@ export function Bitacoras() {
     catch (e) { setAviso(mensajeDeError(e)) }
     finally { setOcupado(false) }
   }
+  async function respaldar(id: string) {
+    setOcupado(true); setAviso(''); setRespaldo(null)
+    try {
+      const r = await api<{ archivo_id: string }>('/integraciones/google-drive/respaldar/' + id, { metodo: 'POST' })
+      setRespaldo(r.archivo_id)
+    } catch (e) { setAviso(mensajeDeError(e)) }
+    finally { setOcupado(false) }
+  }
   return <div className="space-y-4">
     <Encabezado titulo="Bitácoras" descripcion="Consulta el historial de formularios de los técnicos y genera entregables PDF con portada, respuestas y evidencias. No caducan a los 7 días." />
+    {usuario?.rol === 'superadmin' && <GoogleDrivePanel alCambiar={setDriveListo} />}
     <Tarjeta>
+      {respaldo && <p role="status" className="mb-3 text-sm text-emerald-700">PDF respaldado. <a className="underline" href={'https://drive.google.com/file/d/' + encodeURIComponent(respaldo) + '/view'} target="_blank" rel="noreferrer">Abrir en Drive</a></p>}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Campo etiqueta="Buscar formulario, técnico o unidad" value={buscar} onChange={e => { setBuscar(e.target.value); setPagina(1) }} />
         <Campo etiqueta="Desde" type="date" value={desde} onChange={e => { setDesde(e.target.value); setPagina(1) }} />
@@ -47,6 +62,7 @@ export function Bitacoras() {
         { titulo: 'Entregable', celda: r => <div className="flex flex-wrap gap-2">
           <Boton variante="secundario" disabled={ocupado} onClick={() => void ver(r.id)}>Ver</Boton>
           <Boton disabled={ocupado} onClick={() => void pdf(r.id)}>PDF</Boton>
+          {usuario?.rol === 'superadmin' && driveListo && <Boton variante="secundario" disabled={ocupado} onClick={() => void respaldar(r.id)}>Respaldar</Boton>}
         </div> },
       ]} />}
       <div className="mt-3 flex items-center justify-between gap-2 text-sm">
