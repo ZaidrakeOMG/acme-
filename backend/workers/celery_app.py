@@ -23,6 +23,7 @@ celery_app.conf.update(
     result_expires=3600,
     broker_connection_retry_on_startup=True,
     beat_schedule={
+        "respaldar-bitacoras": {"task":"acma.respaldar_bitacoras","schedule":120.0},
         "avisar-cancelaciones": {"task":"acma.avisar_cancelaciones","schedule":30.0},
         "avisos-vencimiento": {"task": "acma.avisos_vencimiento", "schedule": 60.0},
         "evaluar-alertas": {"task": "acma.evaluar_alertas", "schedule": 60.0},

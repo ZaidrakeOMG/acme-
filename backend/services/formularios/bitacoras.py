@@ -176,6 +176,10 @@ def html_reporte(d):
     metadatos = [("Referencia ACMA", d["id"]), ("Formulario", d["formulario"]), ("Técnico", d["tecnico"]),
                  ("Unidad de negocio", d["unidad"]), ("Número de unidad", d["codigo_unidad"]),
                  ("Folio", d["folio"]), ("Fecha de envío", fecha), ("Versión", d["version"])]
+    if d.get("estado_cancelacion"):
+        metadatos.append(("Cancelación", d["estado_cancelacion"]))
+    if d.get("corrige"):
+        metadatos.append(("Corrige referencia", d["corrige"]))
     meta = "".join(f'<div class="meta"><div class="etiqueta">{e(k)}</div>{e(v)}</div>' for k,v in metadatos)
     partes = ['<!doctype html><html lang="es"><head><meta charset="utf-8"><style>'+CSS+'</style></head><body>',
               '<section class="portada"><div class="marca">ACMA MANTENIMIENTO</div><h1>Bitácora de servicio</h1><div class="sub">'+e(d["formulario"])+'</div>'+meta+'</section>',

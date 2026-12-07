@@ -210,7 +210,7 @@ async def registro_visible(db, actor, rid):
         FormularioRespuesta.id == rid))).one_or_none()
     if fila is None:
         raise ErrorAPI(404, "NO_ENCONTRADO", "Bitácora no encontrada.")
-    return fila[0], bitacoras.ficha(fila)
+    return fila[0], await bitacoras.detalle(db,actor,rid)
 
 
 async def pdf_privado(g, registro, ficha):

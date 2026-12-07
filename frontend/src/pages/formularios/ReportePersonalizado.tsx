@@ -45,6 +45,6 @@ export function ReportePersonalizado({detalle}:{detalle:Detalle}) {
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmar} onChange={e=>setConfirmar(e.target.checked)}/> Revisé los campos seleccionados y destinatarios.</label>
     <Boton disabled={ocupado||!confirmar||!seleccion.length||!destino.trim()||!nombre.trim()||!asunto.trim()} onClick={()=>void ejecutar(async()=>{const r=await api<{resultados:{destinatario:string;estado:string}[]}>(base+'/enviar',{metodo:'POST',cuerpo:{...diseno,destinatarios:destino.split(',').map(x=>x.trim()).filter(Boolean),asunto,mensaje}});setConfirmar(false);setAviso(r.resultados.map(x=>x.destinatario+': '+(x.estado==='enviada'?'aceptado por servidor':'fallido')).join(' · '));await cargar()})}>Enviar correo</Boton>
     <h4 className="font-semibold">Histórico de envíos</h4>
-    {datos?.historial.map(h=><p className="text-xs break-words" key={h.id}>{new Date(h.creado_at).toLocaleString('es-MX')} · {h.destinatario} · {h.asunto} · {h.estado}</p>)}
+    {datos?.historial.map(h=><p className="text-xs break-words" key={h.id}>{new Date(h.creado_at).toLocaleString('es-MX')} · {h.destinatario} · {h.asunto} · {h.estado} · REP-{h.id}</p>)}
   </section>
 }

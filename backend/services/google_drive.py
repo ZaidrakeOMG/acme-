@@ -316,7 +316,8 @@ async def respaldo_pdf(g, root, detalle, tecnico_id, pdf):
     anio, mes = fecha_carpeta(detalle["enviado_at"])
     y = await g.carpeta(anio, "anio-" + anio, tecnico["id"])
     m = await g.carpeta(mes, "mes-" + anio + "-" + mes, y["id"])
-    f = await g.carpeta(rid, "registro-" + rid, m["id"])
+    folio = await g.carpeta(nombre_seguro(detalle.get("folio") or "Sin folio"), "folio-" + str(detalle.get("referencia") or rid), m["id"])
+    f = await g.carpeta(rid, "registro-" + rid, folio["id"])
     fid = await g.archivo(f["id"], "bitacora-" + rid + ".pdf", "pdf-" + rid, "application/pdf", pdf)
     await g.verificar_archivo(fid, f["id"], "application/pdf")
     return {"archivo_id": fid, "carpeta_id": f["id"]}
@@ -327,13 +328,19 @@ async def localizar_pdf(g, root, detalle, tecnico_id):
     rid, tid = str(detalle["id"]), str(tecnico_id)
     anio, mes = fecha_carpeta(detalle["enviado_at"])
     parent = root
-    for tag in ("tecnico-" + tid, "anio-" + anio, "mes-" + anio + "-" + mes, "registro-" + rid):
+    for tag in ("tecnico-" + tid, "anio-" + anio, "mes-" + anio + "-" + mes):
         f = await g.buscar(tag, parent)
         if not f:
             return None
         if f.get("mimeType") != FOLDER or parent not in f.get("parents", []):
             raise ErrorAPI(409, "DRIVE_TIPO", "Estructura de respaldo inválida.")
         parent = f["id"]
+    folio = await g.buscar("folio-" + str(detalle.get("referencia") or rid), parent)
+    nuevo = await g.buscar("registro-" + rid, folio["id"]) if folio and folio.get("mimeType")==FOLDER else None
+    registro = nuevo or await g.buscar("registro-" + rid, parent)
+    if not registro or registro.get("mimeType")!=FOLDER:
+        return None
+    parent=registro["id"]
     f = await g.buscar("pdf-" + rid, parent)
     if not f:
         return None
