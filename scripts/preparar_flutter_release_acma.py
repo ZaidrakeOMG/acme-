@@ -91,7 +91,7 @@ def preparar_cookies_android(manifest: Path) -> None:
     contenido = archivo.read_text(encoding="utf-8")
     if 'acma/cookies' in contenido:
         return
-    plantilla = re.search(r"class MainActivity\s*:\s*FlutterActivity\(\)\s*\{\s*\}", contenido)
+    plantilla = re.search(r"(?m)^class MainActivity[ \t]*:[ \t]*FlutterActivity\(\)(?:[ \t\r\n]*\{[ \t\r\n]*\})?[ \t]*$", contenido)
     if plantilla is None:
         raise RuntimeError("MainActivity personalizado: integrar CookieManager.flush sin sobrescribirlo.")
     nuevo = """class MainActivity : FlutterActivity() {
