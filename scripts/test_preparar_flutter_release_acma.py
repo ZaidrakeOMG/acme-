@@ -55,6 +55,7 @@ class ApkIonOS(unittest.TestCase):
             self.assertIsNotNone(app)
             self.assertNotEqual(app.get(m.ANDROID + "usesCleartextTraffic"), "true")
             self.assertEqual(app.get(m.ANDROID + "label"), "ACMA")
+            self.assertEqual(app.find("meta-data").get(m.ANDROID + "value"), "acma_avisos")
 
     def test_persistencia_cookies_plantillas_flutter(self):
         for declaracion in ("class MainActivity : FlutterActivity()", "class MainActivity : FlutterActivity() {\n}"):
@@ -67,6 +68,8 @@ class ApkIonOS(unittest.TestCase):
                 contenido = archivo.read_text(encoding="utf-8")
                 self.assertIn('CookieManager.getInstance().flush()', contenido)
                 self.assertIn('acma/cookies', contenido)
+                self.assertIn('acma/avisos', contenido)
+                self.assertIn('IMPORTANCE_HIGH', contenido)
                 m.preparar_cookies_android(base / "AndroidManifest.xml")
                 self.assertEqual(archivo.read_text(encoding="utf-8"), contenido)
 

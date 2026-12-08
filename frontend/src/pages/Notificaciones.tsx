@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Aviso, Boton, Campo, Encabezado, Insignia, Selector, Tarjeta } from '../components/ui'
 import { api, mensajeDeError } from '../services/api'
-import { esPushAndroid } from '../services/pushAndroid'
+import { esPushAndroid, consultarPushAndroid, abrirAjustesPushAndroid, estadoRegistroPush, estadoCanalPush } from '../services/pushAndroid'
 import { useAuth } from '../contexts/AuthContext'
 import { bandejaNotificaciones, marcarLeidas } from '../services/minutas'
 import type { Notificacion } from '../types/minutas'
@@ -77,11 +77,23 @@ function AvisosDispositivo() {
   const [estado, setEstado] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const android = esPushAndroid()
+  const [registro, setRegistro] = useState(estadoRegistroPush)
+  const [canal, setCanal] = useState(estadoCanalPush)
+  useEffect(() => {
+    if (!android) return
+    const actualizar = () => { setRegistro(estadoRegistroPush()); setCanal(estadoCanalPush()) }
+    window.addEventListener('acma:estado-push', actualizar)
+    window.addEventListener('acma:resume', actualizar)
+    consultarPushAndroid()
+    actualizar()
+    return () => { window.removeEventListener('acma:estado-push', actualizar); window.removeEventListener('acma:resume', actualizar) }
+  }, [android])
   async function activar() {
     setOcupado(true); setEstado('')
     try {
       if (android) {
-        setEstado('Autoriza las notificaciones de ACMA en Ajustes de Android y vuelve a la aplicación.')
+        abrirAjustesPushAndroid()
+        setEstado('Revisa el canal Avisos ACMA en Ajustes de Android. Si no se abrió, actualiza el APK y revisa los ajustes del sistema.')
         return
       }
       if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -110,7 +122,14 @@ function AvisosDispositivo() {
   }
   return <Tarjeta titulo="Avisos del dispositivo">
     <p className="mb-3 text-sm text-slate-600">{android ? 'Notificaciones de Android, incluso con ACMA en segundo plano.' : 'Recibe avisos de ACMA en el escritorio, con el título y un resumen operativo.'}</p>
-    <Boton variante="secundario" disabled={ocupado} onClick={() => void activar()}>{android ? 'Cómo activar en Android' : 'Activar avisos de escritorio'}</Boton>
+    {android && <div className="mb-3 space-y-1 text-sm" aria-live="polite">
+      <p>Permiso Android: {canal.permiso === undefined ? 'Sin comprobar' : canal.permiso ? 'Concedido' : 'No concedido'}</p>
+      <p>Registro Firebase: {registro === 'registrado' ? 'Confirmado por ACMA' : registro === 'error' ? 'Error al registrar' : 'Pendiente de confirmar'}</p>
+      <p>Canal del sistema: {canal.canal ? (!canal.canal.habilitado || canal.canal.importancia === 0 ? 'Bloqueado' : canal.canal.importancia >= 4 ? 'Importancia alta' : 'Importancia reducida') : 'No disponible; comprueba la versión del APK'}</p>
+      {canal.version && <p className="text-xs text-slate-500">APK {canal.version}</p>}
+      <Boton variante="secundario" onClick={() => consultarPushAndroid()}>Comprobar registro</Boton>
+    </div>}
+    <Boton variante="secundario" disabled={ocupado} onClick={() => void activar()}>{android ? 'Ajustes de notificaciones Android' : 'Activar avisos de escritorio'}</Boton>
     {estado && <p role="status" className="mt-2 text-xs text-slate-600">{estado}</p>}
   </Tarjeta>
 }

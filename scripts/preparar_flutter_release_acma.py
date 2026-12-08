@@ -76,7 +76,12 @@ def preparar_manifest(ruta: Path) -> list[str]:
         elemento = ET.Element("uses-permission")
         elemento.set(ANDROID + "name", permiso)
         raiz.insert(indice, elemento)
-    if nuevos or aplicacion.get(ANDROID + "label") == "ACMA":
+    clave_canal = "com.google.firebase.messaging.default_notification_channel_id"
+    meta = next((m for m in aplicacion.findall("meta-data") if m.get(ANDROID + "name") == clave_canal), None)
+    if meta is None:
+        meta = ET.SubElement(aplicacion, "meta-data", {ANDROID + "name": clave_canal})
+    meta.set(ANDROID + "value", "acma_avisos")
+    if nuevos or aplicacion.get(ANDROID + "label") == "ACMA" or meta is not None:
         ET.indent(arbol, space="    ")
         arbol.write(ruta, encoding="utf-8", xml_declaration=True)
     return nuevos
@@ -89,14 +94,71 @@ def preparar_cookies_android(manifest: Path) -> None:
         raise RuntimeError("No se encontró MainActivity.kt único para persistir cookies.")
     archivo = actividades[0]
     contenido = archivo.read_text(encoding="utf-8")
-    if 'acma/cookies' in contenido:
+    if 'acma/avisos' in contenido:
         return
+    # Actualiza también el MainActivity generado por la versión anterior.
+    if 'acma/cookies' in contenido:
+        anterior = contenido
+        inicio = anterior.index("class MainActivity : FlutterActivity() {")
+        final = anterior.index("\n}", inicio) + 2
+        bloque = anterior[inicio:final]
+        if bloque.count("override fun ") != 2 or 'CookieManager.getInstance().flush()' not in bloque:
+            raise RuntimeError("MainActivity personalizado: integrar canal ACMA sin sobrescribirlo.")
+        contenido = anterior[:inicio] + "class MainActivity : FlutterActivity()" + anterior[final:]
     plantilla = re.search(r"(?m)^class MainActivity[ \t]*:[ \t]*FlutterActivity\(\)(?:[ \t\r\n]*\{[ \t\r\n]*\})?[ \t]*$", contenido)
     if plantilla is None:
         raise RuntimeError("MainActivity personalizado: integrar CookieManager.flush sin sobrescribirlo.")
     nuevo = """class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        crearCanalAcma()
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "acma/avisos")
+            .setMethodCallHandler { call, result ->
+                val nm = getSystemService(android.app.NotificationManager::class.java)
+                when (call.method) {
+                    "estado" -> {
+                        val importancia = if (android.os.Build.VERSION.SDK_INT >= 26)
+                            nm.getNotificationChannel("acma_avisos")?.importance ?: 0 else 4
+                        result.success(mapOf("habilitado" to nm.areNotificationsEnabled(), "importancia" to importancia))
+                    }
+                    "ajustes" -> {
+                        try {
+                            val ajustes = if (android.os.Build.VERSION.SDK_INT >= 26)
+                                android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "acma_avisos")
+                            else android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + packageName))
+                            startActivity(ajustes)
+                            result.success(null)
+                        } catch (e: Exception) { result.error("AJUSTES", e.javaClass.simpleName, null) }
+                    }
+                    "mostrar" -> {
+                        if (!nm.areNotificationsEnabled()) { result.success(false); return@setMethodCallHandler }
+                        try {
+                            val abrir = packageManager.getLaunchIntentForPackage(packageName)
+                            val pi = if (abrir != null) android.app.PendingIntent.getActivity(this, 0, abrir,
+                                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE) else null
+                            val builder = if (android.os.Build.VERSION.SDK_INT >= 26)
+                                android.app.Notification.Builder(this, "acma_avisos") else android.app.Notification.Builder(this)
+                            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                                .setContentTitle(call.argument<String>("titulo") ?: "Aviso ACMA")
+                                .setContentText(call.argument<String>("cuerpo") ?: "")
+                                .setStyle(android.app.Notification.BigTextStyle().bigText(call.argument<String>("cuerpo") ?: ""))
+                                .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
+                                .setAutoCancel(true)
+                            if (pi != null) builder.setContentIntent(pi)
+                            if (android.os.Build.VERSION.SDK_INT < 26) {
+                                builder.setPriority(android.app.Notification.PRIORITY_HIGH)
+                                builder.setDefaults(android.app.Notification.DEFAULT_ALL)
+                            }
+                            nm.notify(call.argument<String>("id")?.hashCode() ?: System.currentTimeMillis().toInt(), builder.build())
+                            result.success(true)
+                        } catch (e: Exception) { result.error("AVISO", e.javaClass.simpleName, null) }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "acma/cookies")
             .setMethodCallHandler { call, result ->
                 if (call.method == "flush") {
@@ -104,6 +166,15 @@ def preparar_cookies_android(manifest: Path) -> None:
                     result.success(null)
                 } else result.notImplemented()
             }
+    }
+    private fun crearCanalAcma() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val canal = android.app.NotificationChannel("acma_avisos", "Avisos ACMA", android.app.NotificationManager.IMPORTANCE_HIGH)
+            canal.description = "Trabajos, folios, mensajes y recordatorios"
+            canal.enableVibration(true)
+            canal.lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(canal)
+        }
     }
     override fun onPause() {
         android.webkit.CookieManager.getInstance().flush()
