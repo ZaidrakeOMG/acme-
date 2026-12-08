@@ -114,7 +114,7 @@ def preparar_cookies_android(manifest: Path) -> None:
         crearCanalAcma()
         io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "acma/avisos")
             .setMethodCallHandler { call, result ->
-                val nm = getSystemService(android.app.NotificationManager::class.java)
+                val nm = (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
                 when (call.method) {
                     "estado" -> {
                         val importancia = if (android.os.Build.VERSION.SDK_INT >= 26)
@@ -173,7 +173,7 @@ def preparar_cookies_android(manifest: Path) -> None:
             canal.description = "Trabajos, folios, mensajes y recordatorios"
             canal.enableVibration(true)
             canal.lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
-            getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(canal)
+            (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).createNotificationChannel(canal)
         }
     }
     override fun onPause() {
