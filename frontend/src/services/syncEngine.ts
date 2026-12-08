@@ -108,10 +108,16 @@ class MotorSincronizacion {
   }
 
   async resumen(): Promise<EstadoSync> {
-    const mutaciones = await baseLocal.mutaciones_pendientes.toArray()
-    const evidencias = await baseLocal.evidencias_pendientes.toArray()
-    const pendientes = mutaciones.filter((m) => m.estado === 'pendiente' || m.estado === 'enviando').length + evidencias.filter((e) => e.estado === 'pendiente').length
-    const errores = mutaciones.filter((m) => m.estado === 'atencion' || m.estado === 'rechazada').length + evidencias.filter((e) => e.estado === 'atencion' || e.estado === 'error').length
+    const db = baseLocal
+    // Contar en los índices, sin deserializar fotos, firmas o payloads enteros.
+    const [mp, me, ep, ee] = await Promise.all([
+      db.mutaciones_pendientes.where('estado').anyOf('pendiente', 'enviando').count(),
+      db.mutaciones_pendientes.where('estado').anyOf('atencion', 'rechazada').count(),
+      db.evidencias_pendientes.where('estado').equals('pendiente').count(),
+      db.evidencias_pendientes.where('estado').anyOf('atencion', 'error').count(),
+    ])
+    const pendientes = mp + ep
+    const errores = me + ee
     return { enLinea: this.enLinea(), sincronizando: this.sincronizando, pendientes, errores, ultimoSync: this.ultimoSync }
   }
 
@@ -201,9 +207,9 @@ class MotorSincronizacion {
       const ahora = Date.now()
       const todas = await baseLocal.mutaciones_pendientes.orderBy('orden').toArray()
       let listas = todas.filter((m) => m.estado === 'pendiente' && (!m.proximo_intento || new Date(m.proximo_intento).getTime() <= ahora))
-      const adjuntos = await baseLocal.evidencias_pendientes.toArray()
-      // No sellar una respuesta antes de cargar sus evidencias; tampoco adelantar los pasos posteriores.
-      const bloqueo = listas.findIndex(m => m.tipo === 'enviar_respuesta' && adjuntos.some(e => e.respuesta_id === m.payload.respuesta_id))
+      const adjuntos = new Set(await baseLocal.evidencias_pendientes.orderBy('respuesta_id').uniqueKeys())
+      // Solo claves indexadas: no cargar todos los binarios en memoria para comprobar el bloqueo.
+      const bloqueo = listas.findIndex(m => m.tipo === 'enviar_respuesta' && adjuntos.has(String(m.payload.respuesta_id)))
       if (bloqueo >= 0) listas = listas.slice(0, bloqueo)
       if (listas.length && (!this.controlSesion || this.sesionValidada)) {
         await baseLocal.mutaciones_pendientes.bulkPut(listas.map((m) => ({ ...m, estado: 'enviando' as const })))
@@ -231,7 +237,10 @@ class MotorSincronizacion {
         }
       }
       if (!this.controlSesion || this.sesionValidada) await this.subirEvidencias()
-      if (bloqueo >= 0 && (!this.controlSesion || this.sesionValidada) && !(await baseLocal.evidencias_pendientes.toArray()).some(e => adjuntos.some(a => a.id_cliente === e.id_cliente))) this.programar(0)
+      if (bloqueo >= 0 && (!this.controlSesion || this.sesionValidada)) {
+        const quedan = await baseLocal.evidencias_pendientes.orderBy('respuesta_id').uniqueKeys()
+        if (!quedan.some(id => adjuntos.has(id))) this.programar(0)
+      }
     } finally {
       this.sincronizando = false
       await this.notificar()
@@ -256,9 +265,13 @@ class MotorSincronizacion {
   }
 
   private async subirEvidencias() {
-    const pendientes = (await baseLocal.evidencias_pendientes.toArray()).filter((e) => e.estado === 'pendiente')
-    for (const e of pendientes) {
-      if (this.controlSesion && !this.sesionValidada) break
+    const db = baseLocal
+    const pendientes = await db.evidencias_pendientes.where('estado').equals('pendiente').primaryKeys()
+    for (const id of pendientes) {
+      if (db !== baseLocal || (this.controlSesion && !this.sesionValidada)) break
+      // Una evidencia a la vez, incluso con decenas de fotografías acumuladas.
+      const e = await db.evidencias_pendientes.get(id)
+      if (!e || e.estado !== 'pendiente') continue
       // Si la creación aún espera servidor, no marcar erróneamente su evidencia como inexistente.
       const borrador = await baseLocal.respuestas_borrador.get(e.respuesta_id)
       if (borrador?.creada_offline && !(await this.resolverId(e.respuesta_id))) continue
@@ -318,11 +331,18 @@ class MotorSincronizacion {
     const entidades = ['unidades', 'equipos', 'familias_equipo', 'tipos_equipo', 'tipos_falla', 'niveles_severidad'] as const
     for (const entidad of entidades) {
       const filas = (paquete[entidad] as Record<string, unknown>[] | undefined) ?? []
-      for (const fila of filas) {
-        const id = String(fila.id)
-        if (fila.activo === false) await db.catalogos_cache.delete(`${entidad}:${id}`)
-        else await db.catalogos_cache.put({ clave: `${entidad}:${id}`, entidad, id, updated_at: String(fila.updated_at ?? ''), activo: true, datos: fila })
-        total += 1
+      // Una transacción por lote, no una por registro; cede el hilo entre lotes.
+      for (let i = 0; i < filas.length; i += 250) {
+        if (db !== baseLocal || (this.controlSesion && !this.sesionValidada)) return total
+        const lote = filas.slice(i, i + 250)
+        await db.transaction('rw', db.catalogos_cache, async () => {
+          await db.catalogos_cache.bulkDelete(lote.filter(f => f.activo === false).map(f => `${entidad}:${String(f.id)}`))
+          await db.catalogos_cache.bulkPut(lote.filter(f => f.activo !== false).map(f => ({
+            clave: `${entidad}:${String(f.id)}`, entidad, id: String(f.id),
+            updated_at: String(f.updated_at ?? ''), activo: true, datos: f,
+          })))
+        })
+        total += lote.length
       }
     }
     // F2-04: los medidores que lee el operador se identifican por `equipo_medidor_id`, no por `id`, así que van
