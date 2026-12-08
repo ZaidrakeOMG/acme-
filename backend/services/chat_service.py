@@ -279,6 +279,17 @@ async def enviar_mensaje(db: AsyncSession, actor: Actor, chat: Chat, *, contenid
     if datos.get("evidencia_posterior"):
         await auditoria.registrar_actor(db, actor, "chat.evidencia_posterior", request, recurso_tipo="folio", recurso_id=chat.folio_id,
                                         tenant_id=chat.tenant_id, prestador_id=chat.prestador_id, despues={"mensaje_id": m.id})
+    # Solo participantes activos; no incluir el texto privado ni notificar al remitente.
+    from services import notificaciones_service
+    destinatarios = (await db.execute(select(ChatParticipante.usuario_id).join(
+        Usuario, Usuario.id == ChatParticipante.usuario_id).where(
+        ChatParticipante.chat_id == chat.id, ChatParticipante.activo.is_(True),
+        ChatParticipante.usuario_id != actor.id, Usuario.estado == EstadoRegistro.activo))).scalars().all()
+    await notificaciones_service.notificar(db, "chat.mensaje", destinatarios,
+        {"chat_id": str(chat.id), "folio_id": str(chat.folio_id), "mensaje_id": str(m.id)},
+        asunto="Nuevo mensaje en ACMA", cuerpo="Tienes una actualización en el chat de un trabajo.",
+        url=f"/folio-aviso/{chat.folio_id}", tenant_id=chat.tenant_id, prestador_id=chat.prestador_id,
+        canales=["app", "push"], enviar_ahora=False)
     return m, False
 
 
