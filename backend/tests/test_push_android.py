@@ -83,3 +83,32 @@ async def test_aviso_manual_rol_alcance_y_bandeja(cliente, auth, datos, monkeypa
     assert (await cliente.get(ruta + "/" + id_aviso, headers=await auth(AP))).json()["estado"] == "pendiente"
     bandeja = (await cliente.get("/api/notificaciones", headers=htec)).json()
     assert any(n["asunto"] == "Aviso operativo" and n["evento"] == "acma.manual" for n in bandeja)
+
+
+def test_encolar_push_solo_despues_de_commit(monkeypatch):
+    from core.rls import SesionRLS
+    from services import notificaciones_service as svc
+    enviados = []
+    monkeypatch.setattr(svc, "_encolar_celery", lambda ids: enviados.append(ids))
+    with SesionRLS() as sesion:
+        sesion.begin()
+        svc._programar_despues_commit(sesion, ["a", "a"])
+        with sesion.begin_nested():
+            svc._programar_despues_commit(sesion, ["b"])
+        assert enviados == []
+        sesion.commit()
+        assert enviados == [["a", "b"]]
+        sesion.begin()
+        svc._programar_despues_commit(sesion, ["c"])
+        sesion.rollback()
+        sesion.begin()
+        sesion.commit()
+        assert enviados == [["a", "b"]]
+
+
+def test_barrido_push_rapido_y_sin_acumulacion():
+    from workers.celery_app import celery_app
+    tarea = celery_app.conf.beat_schedule["enviar-notificaciones-pendientes"]
+    assert tarea["schedule"] == 5.0
+    assert tarea["options"]["expires"] == 5
+    assert tarea["options"]["ignore_result"] is True

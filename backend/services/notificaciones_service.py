@@ -16,10 +16,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import config
+from core.rls import SesionRLS
 from models.base import EstadoRegistro, Rol
 from models.minutas import CanalNotificacion, EstadoNotificacion, Notificacion, NotificacionPreferencia
 from models.organizaciones import Prestador
@@ -199,15 +200,42 @@ async def notificar(db: AsyncSession, evento: str, destinatarios: Iterable[UUID]
         if inline:
             await procesar(db, [n.id for n in pendientes])
         else:
-            _encolar_celery([str(n.id) for n in pendientes])
+            _programar_despues_commit(db.sync_session, [str(n.id) for n in pendientes])
     return creadas
+
+
+_CLAVE_PENDIENTES = "acma.notificaciones.post_commit"
+
+
+def _programar_despues_commit(sesion: SesionRLS, ids: list[str]) -> None:
+    """Acumula IDs en la transacción. No despierta el worker antes del commit."""
+    sesion.info.setdefault(_CLAVE_PENDIENTES, set()).update(ids)
+
+
+@event.listens_for(SesionRLS, "after_commit")
+def _despachar_despues_commit(sesion) -> None:
+    # Un SAVEPOINT confirmado no es un commit durable de la transacción externa.
+    if sesion.in_nested_transaction():
+        return
+    ids = sesion.info.pop(_CLAVE_PENDIENTES, set())
+    if ids:
+        _encolar_celery(sorted(ids))
+
+
+@event.listens_for(SesionRLS, "after_transaction_end")
+def _limpiar_pendientes(sesion, transaccion) -> None:
+    # Rollback/close de la raíz: no enviar IDs de una transacción abortada.
+    # IDs de savepoints abortados son inocuos: el worker solo lee filas persistidas.
+    if transaccion.parent is None:
+        sesion.info.pop(_CLAVE_PENDIENTES, None)
 
 
 def _encolar_celery(ids: list[str]) -> None:
     try:
         from workers.tareas.notificaciones import enviar_notificaciones
 
-        enviar_notificaciones.delay(ids)
+        # Si el broker falla, el barrido de 5 s recupera los avisos persistidos.
+        enviar_notificaciones.apply_async(args=[ids], retry=False, ignore_result=True)
     except Exception as e:  # noqa: BLE001 — sin broker (desarrollo) queda pendiente para la tarea periódica
         log.info("Notificaciones encoladas para la tarea periódica (sin broker: %s)", e)
 

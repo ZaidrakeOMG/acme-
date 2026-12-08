@@ -34,7 +34,8 @@ celery_app.conf.update(
         "generar-preventivos": {"task": "acma.generar_preventivos_programados", "schedule": crontab(hour=2, minute=0)},
         # P07: minuta a la hora configurada por tenant (se revisa cada 10 min), notificaciones pendientes y calificación diaria.
         "generar-minutas": {"task": "acma.generar_minutas", "schedule": 600.0},
-        "enviar-notificaciones-pendientes": {"task": "acma.enviar_notificaciones_pendientes", "schedule": 120.0},
+        "enviar-notificaciones-pendientes": {"task": "acma.enviar_notificaciones_pendientes", "schedule": 5.0,
+                                            "options": {"expires": 5, "ignore_result": True}},
         "calificar-admin-un": {"task": "acma.calificar_admin_un", "schedule": crontab(hour=6, minute=30)},
         # P09: reposición de caja chica al cierre de jornada, depreciación y TCO mensuales, exportación opcional al ERP.
         "polizas-caja-chica": {"task": "acma.generar_polizas_caja_chica", "schedule": crontab(hour=23, minute=0)},

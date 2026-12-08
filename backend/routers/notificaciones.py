@@ -145,8 +145,7 @@ async def enviar_manual(datos: AvisoManualEntrada, request: Request, db: DB,
         recurso_tipo="notificacion", recurso_id=push.id,
         despues={"destinatario_id": str(u.id)})
     await db.commit()
-    # Tras el commit el worker puede ver la fila; el barrido periódico es el respaldo.
-    notificaciones_service._encolar_celery([str(push.id)])
+    # El servicio encola una sola vez tras confirmar la transacción.
     return {"id": push.id, "estado": push.estado.value}
 
 
