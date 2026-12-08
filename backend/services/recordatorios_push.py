@@ -44,8 +44,8 @@ async def generar_recordatorios(db, ahora=None):
         if "push" not in canales:
             continue
         await notificaciones_service.notificar(db, EVENTO, [u.id],
-            asunto="Recordatorio ACMA",
-            cuerpo="Revisa tu cuenta ACMA para conocer novedades y trabajos asignados.",
+            asunto="Revisa tus pendientes ACMA",
+            cuerpo="Consulta tus trabajos asignados, mensajes y novedades en ACMA.",
             url="/notificaciones", tenant_id=u.tenant_id, prestador_id=u.prestador_id,
             canales=canales, enviar_ahora=False)
         enviados += 1

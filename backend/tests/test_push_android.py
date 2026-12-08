@@ -57,6 +57,7 @@ def test_recordatorios_ventana_laboral_y_texto():
     assert ventana_recordatorio(datetime(2026, 12, 8, 22, 10, tzinfo=UTC)) is not None
     assert ventana_recordatorio(datetime(2026, 12, 8, 18, 0, tzinfo=UTC)) is None
     assert ventana_recordatorio(datetime(2026, 12, 12, 14, 30, tzinfo=UTC)) is None
+    assert vista_push("privado", "privado", {"evento": "acma.recordatorio"})[0] == "Revisa tus pendientes ACMA"
     assert "trabajos asignados" in vista_push("privado", "privado", {"evento": "acma.recordatorio"})[1]
     assert "prueba" in vista_push("privado", "privado", {"evento": "acma.prueba"})[0].lower()
 

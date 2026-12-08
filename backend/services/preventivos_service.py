@@ -22,7 +22,7 @@ from models.preventivos import (
 )
 from models.unidades import GrupoUNMiembro, UnidadNegocio, UsuarioGrupo, UsuarioUN
 from models.usuarios import Usuario
-from services import auditoria, chat_service, folio_estados, notificaciones, planes_service, push_service
+from services import auditoria, chat_service, folio_estados, notificaciones, planes_service
 from services.folio_estados import ACTOR_SISTEMA, ActorFolio
 from services.formularios import servicio as formularios
 
@@ -461,11 +461,16 @@ async def resolver(db: AsyncSession, actor: Actor, a: AutorizacionPreventivo, au
     evento = f"preventivos.{a.tipo.value}_{'autorizada' if autorizar else 'rechazada'}"
     await auditoria.registrar_actor(db, actor, evento, request, recurso_tipo="folio", recurso_id=folio.id, tenant_id=folio.tenant_id, prestador_id=folio.prestador_id,
                                     despues={"autorizacion_id": a.id, "canal": canal.value, "notas": notas})
+    from services import notificaciones_service
     chats = await chat_service.chats_del_folio(db, folio.id)
     if not autorizar:
         await folio_estados.comentar(db, folio, actor, f"Solicitud de {a.tipo.value} rechazada: {notas}", {"autorizacion_id": str(a.id)}, evento=f"preventivo.{a.tipo.value}_rechazada")
         if CanalChat.operativo in chats:
             await chat_service.evento_sistema(db, chats[CanalChat.operativo], f"preventivo.{a.tipo.value}_rechazada", f"{actor.nombre} rechazó la {a.tipo.value}", {})
+        await notificaciones_service.notificar(db, "autorizacion.resuelta", [a.solicitado_por],
+            {"folio_id": str(folio.id), "autorizacion_id": str(a.id)}, asunto="Solicitud de preventivo rechazada",
+            cuerpo="Consulta la resolución en ACMA.", url="/preventivos/autorizaciones",
+            tenant_id=folio.tenant_id, prestador_id=folio.prestador_id, canales=["app", "push"], enviar_ahora=False)
         return a
     cal = await db.get(PreventivoCalendario, a.calendario_id) if a.calendario_id else None
     solicitante = await db.get(Usuario, a.solicitado_por)
@@ -500,7 +505,10 @@ async def resolver(db: AsyncSession, actor: Actor, a: AutorizacionPreventivo, au
         if CanalChat.operativo in chats:
             await chat_service.evento_sistema(db, chats[CanalChat.operativo], "preventivo.reprogramado", f"Preventivo reprogramado al {a.fecha_nueva.isoformat()}", {"autorizacion_id": str(a.id)})
     if solicitante:
-        await push_service.enviar_a_usuarios(db, [solicitante.id], f"Folio {folio.numero_folio}: {a.tipo.value} autorizada", a.razon, {"url": f"/folios/{folio.id}"})
+        await notificaciones_service.notificar(db, "autorizacion.resuelta", [solicitante.id],
+            {"folio_id": str(folio.id), "autorizacion_id": str(a.id)}, asunto=f"Folio {folio.numero_folio}: {a.tipo.value} autorizada",
+            cuerpo="Consulta la resolución en ACMA.", url="/preventivos/autorizaciones",
+            tenant_id=folio.tenant_id, prestador_id=folio.prestador_id, canales=["app", "push"], enviar_ahora=False)
     return a
 
 

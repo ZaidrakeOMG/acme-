@@ -142,6 +142,12 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
     await c.loadRequest(base.resolve(id == null ? '/notificaciones' : '/folio-aviso/$id'));
   }
 
+  Future<void> _persistirCookiesAndroid() async {
+    if (!Platform.isAndroid) return;
+    try { await const MethodChannel('acma/cookies').invokeMethod<void>('flush'); }
+    catch (_) { /* APK antiguo o sin plugin; WebView conserva su almacenamiento normal. */ }
+  }
+
   Future<void> _registrarPush() async {
     if (_registrandoPush || !Platform.isAndroid) return;
     _registrandoPush = true;
@@ -227,6 +233,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
           onPageFinished: (_) {
             if (mounted && _progreso != 100) setState(() => _progreso = 100);
             unawaited(_publicarNotificacionesEnWeb());
+            unawaited(_persistirCookiesAndroid());
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true && mounted) {
@@ -245,7 +252,9 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
     final puentePush = controller.addJavaScriptChannel('AcmaPush', onMessageReceived: (mensaje) {
       unawaited(() async {
         final actual = Uri.tryParse(await controller.currentUrl() ?? '');
-        if (actual != null && ConfiguracionAcma.mismoOrigen(origen, actual) && mensaje.message == 'registrar') await _registrarPush();
+        if (actual == null || !ConfiguracionAcma.mismoOrigen(origen, actual)) return;
+        if (mensaje.message == 'registrar') await _registrarPush();
+        if (mensaje.message == 'persistir-sesion') await _persistirCookiesAndroid();
       }());
     });
     final puentePermisos = controller.addJavaScriptChannel(
@@ -409,6 +418,7 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       }());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      unawaited(_persistirCookiesAndroid());
       unawaited(controlador.runJavaScript(
         "window.dispatchEvent(new Event('acma:pause'));",
       ).catchError((_) {}));

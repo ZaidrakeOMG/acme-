@@ -53,7 +53,7 @@ def vista_push(titulo: str, cuerpo: str, datos: dict) -> tuple[str, str]:
     if datos.get("folio_id") and evento in ("folio.nuevo", "folio.asignado", "folio.reasignado", "folio.estado", "folio.vencimiento"):
         return titulo[:120], (cuerpo or "El estado de tu folio se ha actualizado. Consulta ACMA.")[:250]
     if evento == "acma.recordatorio":
-        return "Recordatorio ACMA", "Revisa tu cuenta ACMA para conocer novedades y trabajos asignados."
+        return "Revisa tus pendientes ACMA", "Consulta tus trabajos asignados, mensajes y novedades en ACMA."
     if evento == "acma.manual":
         return "Aviso de ACMA", "Tienes un nuevo aviso. Abre ACMA para consultar el mensaje."
     if evento == "acma.prueba":
