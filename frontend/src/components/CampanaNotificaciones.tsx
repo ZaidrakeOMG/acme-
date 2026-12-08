@@ -9,15 +9,23 @@ export function CampanaNotificaciones() {
   const [alertas, setAlertas] = useState(false)
   useEffect(() => {
     let activo = true
-    const cargar = () => noLeidas().then((r) => { if (activo) setN(r.no_leidas) }).catch(() => undefined)
+    let enCurso = false
+    const cargar = async () => {
+      if (!activo || document.hidden || enCurso || !navigator.onLine) return
+      enCurso = true
+      try { const r = await noLeidas(); if (activo) setN(r.no_leidas) }
+      catch { /* El siguiente evento o intervalo reintenta. */ }
+      finally { enCurso = false }
+    }
     void cargar()
     const t = setInterval(() => { if (!document.hidden) void cargar() }, 15000)
     const alVolver = () => { if (document.visibilityState === 'visible') void cargar() }
     document.addEventListener('visibilitychange', alVolver)
     window.addEventListener('acma:resume', cargar)
+    window.addEventListener('online', cargar)
     navigator.serviceWorker?.addEventListener('message', cargar)
     return () => { activo = false; clearInterval(t); document.removeEventListener('visibilitychange', alVolver)
-      window.removeEventListener('acma:resume', cargar); navigator.serviceWorker?.removeEventListener('message', cargar) }
+      window.removeEventListener('acma:resume', cargar); window.removeEventListener('online', cargar); navigator.serviceWorker?.removeEventListener('message', cargar) }
   }, [])
   return (
     <div className="relative flex items-center">

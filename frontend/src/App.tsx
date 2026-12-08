@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { MODULOS, puedeAccederModulo } from './config/modulos'
 import { useAuth } from './contexts/AuthContext'
-import { Alertas } from './pages/admin/Alertas'
-import { Auditoria } from './pages/admin/Auditoria'
-import { Contratos } from './pages/admin/Contratos'
-import { Prestadores, Tenants } from './pages/admin/Organizaciones'
-import { Unidades } from './pages/admin/Unidades'
-import { Usuarios } from './pages/admin/Usuarios'
+
+
+
+
+
+
 import { Campo } from './pages/campo/Campo'
 import { CierreOperador } from './pages/campo/operador/CierreOperador'
 import { DetalleOperador } from './pages/campo/operador/DetalleOperador'
@@ -16,54 +16,93 @@ import { AtencionTecnico } from './pages/campo/tecnico/AtencionTecnico'
 import { MisManuales } from './pages/campo/tecnico/MisManuales'
 import { RegistrarLectura } from './pages/campo/operador/RegistrarLectura'
 import { Biblioteca } from './pages/biblioteca/Biblioteca'
-import { Capacitacion } from './pages/capacitacion/Capacitacion'
-import { Catalogos } from './pages/catalogos/Catalogos'
+
+
 import { Aprobaciones } from './pages/folios/Aprobaciones'
 import { CapturaFolio } from './pages/folios/CapturaFolio'
 import { FolioDetalle } from './pages/folios/FolioDetalle'
 import { Folios } from './pages/folios/Folios'
 import { ROLES_APROBADOR, ROLES_CAPTURA } from './pages/folios/comunes'
-import { Constructor } from './pages/formularios/Constructor'
+
 import { Formularios } from './pages/formularios/Formularios'
 import { Llenar } from './pages/formularios/Llenar'
 import { Cancelaciones } from './pages/formularios/Cancelaciones'
-import { BitacorasFolios } from './pages/formularios/BitacorasFolios'
-import { Bitacoras } from './pages/formularios/Bitacoras'
+
+
 import { MisFormularios } from './pages/formularios/MisFormularios'
-import { Plantillas } from './pages/formularios/Plantillas'
-import { Autorizaciones } from './pages/preventivos/Autorizaciones'
-import { Calendario } from './pages/preventivos/Calendario'
-import { Planes } from './pages/preventivos/Planes'
-import { Reporte as ReporteReasignaciones } from './pages/reasignaciones/Reporte'
+
+
+
+
+
 import { Login } from './pages/Login'
 import { CambioObligatorio } from './pages/auth/CambioObligatorio'
 import { Restablecer } from './pages/auth/Restablecer'
-import { Clasificacion } from './pages/clasificacion/Clasificacion'
-import { Minutas } from './pages/minutas/Minutas'
-import { ResponderMinuta } from './pages/minutas/ResponderMinuta'
+
+
+
 import { EnlaceCorto } from './pages/EnlaceCorto'
 import { Notificaciones } from './pages/Notificaciones'
-import { Medidores } from './pages/medidores/Medidores'
-import { Iso55000 } from './pages/criticidad/Iso55000'
-import { PlanDelDia } from './pages/rutas/PlanDelDia'
-import { Mensajeria } from './pages/mensajeria/Mensajeria'
-import { RastreoUsuariosOperaciones } from './pages/operaciones/RastreoUsuariosOperaciones'
+
+
+
+
+
 import { MiUbicacion } from './pages/MiUbicacion'
-import { Activos } from './pages/activos/Activos'
-import { Dashboard } from './pages/bi/Dashboard'
-import { Reportes } from './pages/bi/Reportes'
-import { FichaEquipo } from './pages/activos/FichaEquipo'
-import { CajaChica } from './pages/caja_chica/CajaChica'
-import { Erp } from './pages/erp/Erp'
-import { Inventario } from './pages/inventario/Inventario'
-import { Presupuestos } from './pages/presupuestos/Presupuestos'
-import { OcActivos } from './pages/oc_activos/OcActivos'
-import { TrabajosEspeciales } from './pages/trabajos_especiales/TrabajosEspeciales'
-import { Seguimiento } from './pages/seguimiento/Seguimiento'
+
+
+
+
+
+
+
+
+
+
+
 import { RoleHub } from './pages/RoleHub'
 import { Seguridad } from './pages/Seguridad'
 import { Sincronizacion } from './pages/Sincronizacion'
 import { ROLES_CALENDARIO, ROLES_PLANES } from './types/preventivos'
+
+// Conserva el núcleo de campo y los formularios de captura en el arranque.
+// Los módulos pesados se cargan al entrar; Workbox precachea también sus chunks.
+const Alertas = lazy(() => import('./pages/admin/Alertas').then(m => ({ default: m.Alertas })))
+const Auditoria = lazy(() => import('./pages/admin/Auditoria').then(m => ({ default: m.Auditoria })))
+const Contratos = lazy(() => import('./pages/admin/Contratos').then(m => ({ default: m.Contratos })))
+const Prestadores = lazy(() => import('./pages/admin/Organizaciones').then(m => ({ default: m.Prestadores })))
+const Tenants = lazy(() => import('./pages/admin/Organizaciones').then(m => ({ default: m.Tenants })))
+const Unidades = lazy(() => import('./pages/admin/Unidades').then(m => ({ default: m.Unidades })))
+const Usuarios = lazy(() => import('./pages/admin/Usuarios').then(m => ({ default: m.Usuarios })))
+const Capacitacion = lazy(() => import('./pages/capacitacion/Capacitacion').then(m => ({ default: m.Capacitacion })))
+const Catalogos = lazy(() => import('./pages/catalogos/Catalogos').then(m => ({ default: m.Catalogos })))
+const Constructor = lazy(() => import('./pages/formularios/Constructor').then(m => ({ default: m.Constructor })))
+const BitacorasFolios = lazy(() => import('./pages/formularios/BitacorasFolios').then(m => ({ default: m.BitacorasFolios })))
+const Bitacoras = lazy(() => import('./pages/formularios/Bitacoras').then(m => ({ default: m.Bitacoras })))
+const Plantillas = lazy(() => import('./pages/formularios/Plantillas').then(m => ({ default: m.Plantillas })))
+const Autorizaciones = lazy(() => import('./pages/preventivos/Autorizaciones').then(m => ({ default: m.Autorizaciones })))
+const Calendario = lazy(() => import('./pages/preventivos/Calendario').then(m => ({ default: m.Calendario })))
+const Planes = lazy(() => import('./pages/preventivos/Planes').then(m => ({ default: m.Planes })))
+const ReporteReasignaciones = lazy(() => import('./pages/reasignaciones/Reporte').then(m => ({ default: m.Reporte })))
+const Clasificacion = lazy(() => import('./pages/clasificacion/Clasificacion').then(m => ({ default: m.Clasificacion })))
+const Minutas = lazy(() => import('./pages/minutas/Minutas').then(m => ({ default: m.Minutas })))
+const ResponderMinuta = lazy(() => import('./pages/minutas/ResponderMinuta').then(m => ({ default: m.ResponderMinuta })))
+const Medidores = lazy(() => import('./pages/medidores/Medidores').then(m => ({ default: m.Medidores })))
+const Iso55000 = lazy(() => import('./pages/criticidad/Iso55000').then(m => ({ default: m.Iso55000 })))
+const PlanDelDia = lazy(() => import('./pages/rutas/PlanDelDia').then(m => ({ default: m.PlanDelDia })))
+const Mensajeria = lazy(() => import('./pages/mensajeria/Mensajeria').then(m => ({ default: m.Mensajeria })))
+const RastreoUsuariosOperaciones = lazy(() => import('./pages/operaciones/RastreoUsuariosOperaciones').then(m => ({ default: m.RastreoUsuariosOperaciones })))
+const Activos = lazy(() => import('./pages/activos/Activos').then(m => ({ default: m.Activos })))
+const Dashboard = lazy(() => import('./pages/bi/Dashboard').then(m => ({ default: m.Dashboard })))
+const Reportes = lazy(() => import('./pages/bi/Reportes').then(m => ({ default: m.Reportes })))
+const FichaEquipo = lazy(() => import('./pages/activos/FichaEquipo').then(m => ({ default: m.FichaEquipo })))
+const CajaChica = lazy(() => import('./pages/caja_chica/CajaChica').then(m => ({ default: m.CajaChica })))
+const Erp = lazy(() => import('./pages/erp/Erp').then(m => ({ default: m.Erp })))
+const Inventario = lazy(() => import('./pages/inventario/Inventario').then(m => ({ default: m.Inventario })))
+const Presupuestos = lazy(() => import('./pages/presupuestos/Presupuestos').then(m => ({ default: m.Presupuestos })))
+const OcActivos = lazy(() => import('./pages/oc_activos/OcActivos').then(m => ({ default: m.OcActivos })))
+const TrabajosEspeciales = lazy(() => import('./pages/trabajos_especiales/TrabajosEspeciales').then(m => ({ default: m.TrabajosEspeciales })))
+const Seguimiento = lazy(() => import('./pages/seguimiento/Seguimiento').then(m => ({ default: m.Seguimiento })))
 
 const PAGINAS: Record<string, ReactNode> = {
   usuarios: <Usuarios />,

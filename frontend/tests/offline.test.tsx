@@ -184,3 +184,16 @@ describe('App del operador', () => {
     expect(screen.getByRole('link', { name: 'Nuevo folio' })).toHaveAttribute('href', '/campo/nuevo')
   })
 })
+
+
+it('cuenta la cola de fotos sin materializar binarios ni payloads', async () => {
+  syncEngine.simularSinConexion(true)
+  const e = await syncEngine.encolarEvidencia({ respuesta_id: 'r', campo_clave: 'foto', nombre: 'foto.jpg', mime: 'image/jpeg', blob: new Blob(['evidencia']) })
+  const leer = vi.spyOn(baseLocal.evidencias_pendientes, 'toArray')
+  try {
+    expect((await syncEngine.resumen()).pendientes).toBe(1)
+    expect(leer).not.toHaveBeenCalled()
+    await baseLocal.evidencias_pendientes.update(e.id_cliente, { estado: 'error' })
+    expect((await syncEngine.resumen()).errores).toBe(1)
+  } finally { leer.mockRestore() }
+})

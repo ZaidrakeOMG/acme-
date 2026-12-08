@@ -40,13 +40,32 @@ function Burbuja({ m, propio, alMarcar }: { m: MensajeChat; propio: boolean; alM
 
 function AdjuntoChat({ chatId, archivo }: { chatId: string; archivo: MensajeChat['archivos'][number] }) {
   const [url, setUrl] = useState<string | null>(null)
+  const [visible, setVisible] = useState(false)
+  const [fallo, setFallo] = useState(false)
+  const nodo = useRef<HTMLDivElement>(null)
+  const imagen = archivo.tipo_mime.startsWith('image/')
   useEffect(() => {
-    let revocar: string | null = null
-    descargarAdjunto(chatId, archivo.id).then((b) => { revocar = URL.createObjectURL(b); setUrl(revocar) }).catch(() => undefined)
-    return () => { if (revocar) URL.revokeObjectURL(revocar) }
-  }, [chatId, archivo.id])
-  if (archivo.tipo_mime.startsWith('image/') && url) return <img src={url} alt={archivo.nombre_original} className="mt-1 max-h-48 rounded-lg" />
-  return <p className="mt-1 text-xs underline">{archivo.nombre_original} ({Math.round(archivo.tamano_bytes / 1024)} KB)</p>
+    if (!imagen || !nodo.current) return
+    if (typeof IntersectionObserver === 'undefined') { setVisible(true); return }
+    const observer = new IntersectionObserver(entradas => {
+      if (entradas.some(e => e.isIntersecting)) { setVisible(true); observer.disconnect() }
+    }, { rootMargin: '100px' })
+    observer.observe(nodo.current)
+    return () => observer.disconnect()
+  }, [imagen])
+  useEffect(() => {
+    if (!visible || !imagen) return
+    let vivo = true, revocar: string | null = null
+    setUrl(null); setFallo(false)
+    descargarAdjunto(chatId, archivo.id).then(b => {
+      if (vivo) { revocar = URL.createObjectURL(b); setUrl(revocar) }
+    }).catch(() => { if (vivo) setFallo(true) })
+    return () => { vivo = false; if (revocar) URL.revokeObjectURL(revocar) }
+  }, [chatId, archivo.id, visible, imagen])
+  if (!imagen) return <p className="mt-1 text-xs underline">{archivo.nombre_original} ({Math.round(archivo.tamano_bytes / 1024)} KB)</p>
+  return <div ref={nodo} className="mt-1 min-h-12">
+    {url ? <img src={url} alt={archivo.nombre_original} loading="lazy" decoding="async" className="max-h-48 rounded-lg" /> : <p className="text-xs">{fallo ? 'Imagen no disponible' : archivo.nombre_original}</p>}
+  </div>
 }
 
 /**
@@ -64,17 +83,18 @@ export function ChatFolio({ folioId, canales, compacto = false }: { folioId: str
   const [gestionando, setGestionando] = useState(false)
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([])
   const [nuevoId, setNuevoId] = useState('')
-  const fin = useRef<HTMLLIElement>(null)
+  const listaMensajes = useRef<HTMLUListElement>(null)
+  const filtroCanales = canales?.join(',')
 
   const cargarChats = useCallback(async () => {
     try {
-      const lista = (await chatsDelFolio(folioId)).filter((c) => !canales || canales.includes(c.canal))
+      const lista = (await chatsDelFolio(folioId)).filter(c => filtroCanales === undefined || filtroCanales.split(',').includes(c.canal))
       setChats(lista)
       setActivo((prev) => lista.find((c) => c.id === prev?.id) ?? lista.find((c) => c.es_participante) ?? lista[0] ?? null)
     } catch (e) {
       setError(mensajeDeError(e))
     }
-  }, [folioId, canales])
+  }, [folioId, filtroCanales])
   useEffect(() => { void cargarChats() }, [cargarChats])
 
   useEffect(() => {
@@ -85,7 +105,7 @@ export function ChatFolio({ folioId, canales, compacto = false }: { folioId: str
     const cerrar = conectarTiempoReal(activo.id, (ev) => {
       if (ev.evento === 'mensaje') {
         setMensajes((prev) => {
-          const sinPendiente = prev.filter((x) => x.id_cliente !== ev.mensaje.id_cliente)
+          const sinPendiente = prev.filter(x => x.id !== ev.mensaje.id && (!ev.mensaje.id_cliente || x.id_cliente !== ev.mensaje.id_cliente))
           if (ev.mensaje.id_cliente) void confirmarPendiente(ev.mensaje.id_cliente)
           return [...sinPendiente, ev.mensaje]
         })
@@ -97,7 +117,10 @@ export function ChatFolio({ folioId, canales, compacto = false }: { folioId: str
     return () => { vivo = false; cerrar() }
   }, [activo?.id, activo?.es_participante, usuario?.id])
 
-  useEffect(() => { fin.current?.scrollIntoView({ block: 'end' }) }, [mensajes.length])
+  useEffect(() => {
+    const lista = listaMensajes.current
+    if (lista) lista.scrollTop = lista.scrollHeight
+  }, [mensajes.length, activo?.id])
 
   async function enviar() {
     if (!activo || !texto.trim()) return
@@ -182,10 +205,10 @@ export function ChatFolio({ folioId, canales, compacto = false }: { folioId: str
         <p className="p-4 text-sm text-slate-500">No participas en este canal{activo.puede_gestionar ? '; puedes agregarte desde «Participantes».' : '.'}</p>
       ) : (
         <>
-          <ul className="flex-1 space-y-1 overflow-y-auto p-3">
+          <ul ref={listaMensajes} className="flex-1 min-h-0 space-y-1 overflow-y-auto overscroll-contain p-3">
             {mensajes.map((m) => <Burbuja key={m.id} m={m} propio={m.usuario_id === usuario.id || (m.pendiente === true)}
                                           alMarcar={ROLES_MARCAN_CHAT.includes(usuario.rol) && activo ? (msg, como) => { void marcarMensaje(activo.id, msg.id, como).then(() => setMensajes((l) => l.map((x) => (x.id === msg.id ? { ...x, datos_json: { ...x.datos_json, marcado_como: como } } : x)))).catch((e) => setError(mensajeDeError(e))) } : undefined} />)}
-            <li ref={fin} />
+            <li aria-hidden="true" />
           </ul>
           <form className="flex items-center gap-2 border-t border-slate-200 p-2" onSubmit={(e) => { e.preventDefault(); void enviar() }}>
             <label className="cursor-pointer rounded-lg bg-slate-100 px-2 py-2 text-xs" title="Adjuntar imagen">

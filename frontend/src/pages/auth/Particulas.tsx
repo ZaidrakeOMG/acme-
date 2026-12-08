@@ -30,6 +30,8 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     let intersecta = true
     let animacion: number | null = null
     let ultimoTiempo = 0
+    let ultimoDibujo = 0
+    const movil = window.matchMedia?.('(pointer: coarse)')?.matches ?? false
     let tiempo = 0
     const grupos = Array.from(svg.querySelectorAll<SVGGElement>('.acma-polvo-luz'))
     const activo = () => primerPlano && intersecta && !document.hidden
@@ -47,7 +49,11 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       if (!activo() || !animar()) return
       if (ultimoTiempo) tiempo += Math.min(100, Math.max(0, ahora - ultimoTiempo)) / 1000
       ultimoTiempo = ahora
-      dibujarParticulas(tiempo)
+      // El fondo ornamental no necesita 60/120 dibujos por segundo en pantallas táctiles.
+      if (!movil || ahora - ultimoDibujo >= 66) {
+        dibujarParticulas(tiempo)
+        ultimoDibujo = ahora
+      }
       animacion = requestAnimationFrame(tick)
     }
     function ajustarAnimacion() {
@@ -95,6 +101,8 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       zona.setAttribute('data-interaccion', 'activa')
     }
     function mover(e: PointerEvent) {
+      // El gesto táctil de desplazamiento no debe recalcular todo el SVG.
+      if (movil && e.type === 'pointermove' && e.pointerType === 'touch') return
       ultima = { x: e.clientX, y: e.clientY }
       if (frame === null) frame = requestAnimationFrame(pintar)
     }
