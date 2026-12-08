@@ -5,7 +5,7 @@ import { Renderizador } from '../../components/formularios/Renderizador'
 import { Aviso, Boton, Encabezado, Insignia, Modal } from '../../components/ui'
 import { syncEngine } from '../../services/syncEngine'
 import { api, mensajeDeError } from '../../services/api'
-import { crearRespuesta, enviarRespuesta, guardarRespuesta, obtenerEvidencias, obtenerFormulario, obtenerRespuesta } from '../../services/formularios/respuestas'
+import { crearRespuesta, enviarRespuesta, esperarEvidencias, guardarRespuesta, obtenerEvidencias, obtenerFormulario, obtenerRespuesta } from '../../services/formularios/respuestas'
 import { validar } from '../../services/formularios/validacion'
 import type { Evidencia, Formulario, Respuesta } from '../../types/formularios'
 
@@ -116,6 +116,7 @@ export function Llenar() {
       if (temporizador.current) clearTimeout(temporizador.current)
       await guardadoEnCurso.current
       await guardarRespuesta(respuesta.id, valores)
+      await esperarEvidencias(respuesta.id)
       navegar(-1)
     } catch(e) {setError(mensajeDeError(e))}
     finally {setEnviando(false)}

@@ -15,7 +15,7 @@ function preparar() {
 function montar() {
   return render(<Fotografia campo={campo} valor={null} onChange={vi.fn()} respuestaId="respuesta" evidencias={[]} onEvidencias={vi.fn()} />)
 }
-afterEach(() => { cleanup(); Reflect.deleteProperty(navigator, 'mediaDevices') })
+afterEach(() => { cleanup(); Reflect.deleteProperty(navigator, 'mediaDevices'); Reflect.deleteProperty(window, 'AcmaPush'); vi.restoreAllMocks() })
 
 describe('Cámara de formularios', () => {
   it('no permite capturar hasta que el video entregue una imagen y libera el recurso al cancelar', async () => {
@@ -44,4 +44,40 @@ describe('Cámara de formularios', () => {
     expect(screen.getByRole('button', { name: 'Activar vista previa' })).toBeEnabled()
     expect(screen.getByLabelText('Archivo de Evidencia')).toHaveAttribute('capture', 'environment')
   })
+})
+
+it('en Android ACMA usa el selector nativo sin iniciar el video integrado', () => {
+  const original = navigator.userAgent
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Android ACMA' })
+  Object.defineProperty(window, 'AcmaPush', { configurable: true, value: { postMessage: vi.fn() } })
+  preparar()
+  try {
+    montar()
+    const input = screen.getByLabelText('Archivo de Evidencia')
+    const abrir = vi.spyOn(input, 'click').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: /Tomar foto/ }))
+    expect(abrir).toHaveBeenCalledTimes(1)
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Cámara integrada' })).toBeEnabled()
+  } finally {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: original })
+  }
+})
+
+it('espera las evidencias antes de sellar el formulario', async () => {
+  const { subirEvidencia, enviarRespuesta, usarTransporte } = await import('../src/services/formularios/respuestas')
+  let resolver!: (v: any) => void
+  const enviar = vi.fn().mockResolvedValue({})
+  const subir = vi.fn(() => new Promise<any>(r => { resolver = r }))
+  usarTransporte({ crear: vi.fn(), guardar: vi.fn(), enviar, subirEvidencia: subir, eliminarEvidencia: vi.fn() })
+  try {
+    const foto = subirEvidencia('respuesta', { archivo: new Blob(['foto']), nombre: 'foto.jpg', campoClave: 'foto' })
+    const final = enviarRespuesta('respuesta')
+    await Promise.resolve()
+    expect(enviar).not.toHaveBeenCalled()
+    resolver({ id: 'foto' })
+    await foto
+    await final
+    expect(enviar).toHaveBeenCalledWith('respuesta')
+  } finally { usarTransporte(null) }
 })
