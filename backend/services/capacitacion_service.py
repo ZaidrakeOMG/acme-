@@ -491,10 +491,12 @@ async def _avisar(db: AsyncSession, tc: TecnicoCurso, *, retirada: bool) -> None
         for tenant_id in tenants:
             destinos += await notificaciones_service.destinatarios_por_rol(
                 db, [Rol.admin_empresa, Rol.admin_un], tenant_id=tenant_id)
+    if usuario and usuario.estado == EstadoRegistro.activo:
+        destinos.append(usuario.id)
     if not destinos:
         return
     await notificaciones_service.notificar(
         db, evento, list(dict.fromkeys(destinos)),
         {"tecnico_curso_id": str(tc.id), "tecnico_id": str(tc.tecnico_id)},
         asunto=asunto, cuerpo=cuerpo, url=f"/capacitacion?tecnico={tc.tecnico_id}",
-        prestador_id=tc.prestador_id, canales=["app", "email"])
+        prestador_id=tc.prestador_id, canales=["app", "push", "email"])

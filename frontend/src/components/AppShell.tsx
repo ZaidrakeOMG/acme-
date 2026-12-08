@@ -3,6 +3,7 @@ import { Component, useEffect, useId, useMemo, useState, type ReactNode } from '
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
 import { useAuth } from '../contexts/AuthContext'
+import { usarAsistenteVisible } from '../services/asistenteBurbuja'
 import { ProveedorMiUbicacion, usarMiUbicacion } from '../contexts/RastreoUsuarioContext'
 import { CampanaNotificaciones } from './CampanaNotificaciones'
 import { IndicadorConectividad } from './IndicadorConectividad'
@@ -168,6 +169,7 @@ export function AppShell() {
 function AppShellContenido() {
   const { bloqueado } = usarMiUbicacion()
   const { usuario, cerrarSesion, modoOffline } = useAuth()
+  const asistenteVisible = usarAsistenteVisible(usuario?.id ?? '')
   const indicadoresTestBot = useIndicadoresTestBot(usuario?.id ?? '', usuario?.rol === 'superadmin')
   const [menuAbierto, setMenuAbierto] = useState(false)
   // Fijado: ancho permanente. Desfijado: barra compacta; clic para abrir en Web o Flutter.
@@ -411,7 +413,7 @@ function AppShellContenido() {
         </main>
       </div>
 
-      {!bloqueado && <TestBotAcma />}
+      {!bloqueado && asistenteVisible && <TestBotAcma />}
 
       <nav aria-label="Accesos rápidos" className="acma-barra-movil fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 lg:hidden">
         <NavLink to="/" end className={({ isActive }) => `acma-acceso-rapido ${isActive ? 'acma-acceso-activo' : ''}`}>

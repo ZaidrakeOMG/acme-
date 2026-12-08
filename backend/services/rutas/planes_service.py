@@ -26,7 +26,7 @@ from models.folios import EstadoFolio, Folio
 from models.rutas import (
     EstadoPlanRuta, Mercado, RutaParada, RutaPlan, RutaTrazo, RutasConfiguracion,
 )
-from services import auditoria, folio_estados, notificaciones
+from services import auditoria, folio_estados, notificaciones_service
 from services.rutas import distancias as dist
 from services.rutas import motor
 
@@ -393,13 +393,12 @@ async def publicar(db: AsyncSession, actor: Actor, plan: RutaPlan, *,
 
     for tecnico_id, lista in por_tecnico.items():
         primera = lista[0][0]
-        notificaciones.enviar(
-            usuarios=[tecnico_id], prestador_id=plan.prestador_id,
-            titulo=f"Tu ruta del {plan.fecha.isoformat()}: {len(lista)} folio(s)",
+        await notificaciones_service.notificar(db, "rutas.publicada", [tecnico_id], prestador_id=plan.prestador_id,
+            asunto=f"Tu ruta del {plan.fecha.isoformat()}: {len(lista)} folio(s)",
             cuerpo=(f"Primera parada a las {primera.llegada_estimada.strftime('%H:%M')} "
                     f"({len(lista)} paradas en total)."),
-            datos={"plan_rutas_id": str(plan.id), "paradas": len(lista), "url": "/campo"},
-            canales=["app", "push"])
+            datos={"plan_rutas_id": str(plan.id), "paradas": len(lista)}, url="/campo",
+            canales=["app", "push"], enviar_ahora=False)
     await auditoria.registrar_actor(db, actor, "rutas.publicar", request, prestador_id=plan.prestador_id,
                                    recurso_tipo="rutas_planes", recurso_id=plan.id,
                                    despues={"asignados": asignados, "respetados": respetados,

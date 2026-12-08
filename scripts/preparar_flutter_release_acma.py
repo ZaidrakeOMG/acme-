@@ -7,6 +7,7 @@ No modifica Supabase, contraseñas ni ninguna tabla.
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 import sys
 from urllib.parse import urlsplit
@@ -81,6 +82,37 @@ def preparar_manifest(ruta: Path) -> list[str]:
     return nuevos
 
 
+def preparar_cookies_android(manifest: Path) -> None:
+    """Añade un puente nativo mínimo al MainActivity generado por Flutter, sin leer tokens."""
+    actividades = list((manifest.parent / "kotlin").rglob("MainActivity.kt"))
+    if len(actividades) != 1:
+        raise RuntimeError("No se encontró MainActivity.kt único para persistir cookies.")
+    archivo = actividades[0]
+    contenido = archivo.read_text(encoding="utf-8")
+    if 'acma/cookies' in contenido:
+        return
+    plantilla = re.search(r"(?m)^class MainActivity[ \t]*:[ \t]*FlutterActivity\(\)(?:[ \t\r\n]*\{[ \t\r\n]*\})?[ \t]*$", contenido)
+    if plantilla is None:
+        raise RuntimeError("MainActivity personalizado: integrar CookieManager.flush sin sobrescribirlo.")
+    nuevo = """class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "acma/cookies")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "flush") {
+                    android.webkit.CookieManager.getInstance().flush()
+                    result.success(null)
+                } else result.notImplemented()
+            }
+    }
+    override fun onPause() {
+        android.webkit.CookieManager.getInstance().flush()
+        super.onPause()
+    }
+}"""
+    archivo.write_text(contenido[:plantilla.start()] + nuevo + contenido[plantilla.end():], encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("url", help="URL publica HTTPS, ej. https://acma.ejemplo.com")
@@ -88,6 +120,7 @@ def main() -> int:
     try:
         url = validar_url(opciones.url)
         cambios = preparar_manifest(MANIFEST)
+        preparar_cookies_android(MANIFEST)
         print("[OK] Dominio HTTPS valido para APK.")
         print("[OK] AndroidManifest de release preparado; permisos: " + str(len(PERMISOS)))
         print("[OK] Permisos nuevos: " + str(len(cambios)))

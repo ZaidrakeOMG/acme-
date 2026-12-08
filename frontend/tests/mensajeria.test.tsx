@@ -109,7 +109,7 @@ async function entrar(rol: Rol, ruta: string, rutas: Parameters<typeof simularAp
 describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
   it('registra el celular, lo verifica con el código y guarda el consentimiento', async () => {
     let estado = sinTelefono
-    const llamadas = await entrar('despachador', '/notificaciones', {
+    const llamadas = await entrar('despachador', '/seguridad', {
       'GET /api/usuarios/me/telefono': () => ({ json: estado }),
       'PUT /api/usuarios/me/telefono': () => { estado = sinVerificar; return { json: estado } },
       'POST /api/usuarios/me/telefono/codigo': () => ({ json: { enviado: true, canal: 'sms', minutos: 10, modo: 'real' } }),
@@ -117,6 +117,7 @@ describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
       'PUT /api/usuarios/me/consentimiento': () => { estado = conWhatsapp; return { json: estado } },
     })
     const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Configurar WhatsApp y SMS (opcional)' }))
     await screen.findByText('Mi celular para WhatsApp y SMS')
 
     await user.type(screen.getByLabelText('Celular (formato internacional)'), '+528711234567')
@@ -144,19 +145,41 @@ describe('Mensajería por WhatsApp y SMS (F2-02)', () => {
     await screen.findByTestId('bandeja')
     expect(screen.queryByTestId('preferencias')).not.toBeInTheDocument()
     expect(llamadas.some(l => l.clave === 'GET /api/notificaciones/preferencias')).toBe(false)
+    expect(screen.queryByText('Mi celular para WhatsApp y SMS')).not.toBeInTheDocument()
+    expect(llamadas.some(l => l.clave === 'GET /api/usuarios/me/telefono')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Nuevo aviso' })).not.toBeInTheDocument()
   })
 
   it('un código rechazado no anuncia éxito ni permite verificar', async () => {
-    await entrar('despachador', '/notificaciones', {
+    await entrar('despachador', '/seguridad', {
       'GET /api/usuarios/me/telefono': () => ({ json: sinVerificar }),
       'POST /api/usuarios/me/telefono/codigo': () => ({ json: { enviado: false, canal: 'sms', minutos: 10, modo: 'stub', mensaje: 'Canal no configurado' } }),
     })
     const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Configurar WhatsApp y SMS (opcional)' }))
     await user.click(await screen.findByRole('button', { name: 'Enviarme el código' }))
     await screen.findByText('Canal no configurado')
     await user.type(screen.getByLabelText('Código'), '123456')
     expect(screen.getByRole('button', { name: 'Verificar' })).toBeDisabled()
     expect(screen.queryByText(/Código aceptado/)).not.toBeInTheDocument()
+  })
+
+  it('envía un aviso manual real sin verificación de celular desde la bandeja administrativa', async () => {
+    const llamadas = await entrar('superadmin', '/notificaciones', {
+      'GET /api/notificaciones/manual/destinatarios': () => ({ json: [{ id: 'u1', nombre: 'Técnico Uno', rol: 'tecnico' }] }),
+      'POST /api/notificaciones/manual': () => ({ estado: 201, json: { id: 'n1', estado: 'enviada' } }),
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Nuevo aviso' }))
+    await screen.findByRole('option', { name: 'Técnico Uno · tecnico' })
+    await user.selectOptions(screen.getByLabelText('Destinatario'), 'u1')
+    await user.type(screen.getByLabelText('Título del aviso'), 'Revisión de trabajos')
+    await user.type(screen.getByLabelText('Mensaje'), 'Consulta tu jornada.')
+    await user.click(screen.getByRole('button', { name: 'Enviar notificación' }))
+    await screen.findByText(/Proveedor push aceptó el aviso/)
+    expect(llamadas.find(l => l.clave === 'POST /api/notificaciones/manual')?.cuerpo).toEqual({
+      destinatario_id: 'u1', asunto: 'Revisión de trabajos', cuerpo: 'Consulta tu jornada.',
+    })
   })
 
   it('las preferencias por evento se editan desde Configuración', async () => {

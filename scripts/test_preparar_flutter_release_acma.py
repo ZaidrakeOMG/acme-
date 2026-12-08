@@ -56,6 +56,20 @@ class ApkIonOS(unittest.TestCase):
             self.assertNotEqual(app.get(m.ANDROID + "usesCleartextTraffic"), "true")
             self.assertEqual(app.get(m.ANDROID + "label"), "ACMA")
 
+    def test_persistencia_cookies_plantillas_flutter(self):
+        for declaracion in ("class MainActivity : FlutterActivity()", "class MainActivity : FlutterActivity() {\n}"):
+            with self.subTest(declaracion=declaracion), tempfile.TemporaryDirectory() as temporal:
+                base = Path(temporal)
+                archivo = base / "kotlin" / "com" / "example" / "MainActivity.kt"
+                archivo.parent.mkdir(parents=True)
+                archivo.write_text("package com.example\nimport io.flutter.embedding.android.FlutterActivity\n" + declaracion + "\n", encoding="utf-8")
+                m.preparar_cookies_android(base / "AndroidManifest.xml")
+                contenido = archivo.read_text(encoding="utf-8")
+                self.assertIn('CookieManager.getInstance().flush()', contenido)
+                self.assertIn('acma/cookies', contenido)
+                m.preparar_cookies_android(base / "AndroidManifest.xml")
+                self.assertEqual(archivo.read_text(encoding="utf-8"), contenido)
+
     def test_rechazar_http_en_manifiesto_principal(self):
         with tempfile.TemporaryDirectory() as temporal:
             archivo = Path(temporal) / "AndroidManifest.xml"

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 /** Posición del asistente flotante en píxeles CSS para Web, Android WebView y iOS.
  * La burbuja se mueve con Pointer Events (ratón, toque y stylus) y teclado.
  * No se almacenan coordenadas GPS; son coordenadas de la interfaz.
@@ -55,4 +56,26 @@ export function guardarBurbuja(usuarioId: string, p: PuntoBurbuja) {
   try {
     localStorage.setItem('acma.asistente.burbuja.v1.' + usuarioId, JSON.stringify(p))
   } catch { /* almacenamiento opcional */ }
+}
+
+const EVENTO_VISIBILIDAD = 'acma:asistente-visible'
+const claveVisible = (id: string) => 'acma.asistente.visible.v1.' + id
+const memoriaVisible = new Map<string, boolean>()
+export function leerAsistenteVisible(id: string): boolean {
+  if (memoriaVisible.has(id)) return memoriaVisible.get(id)!
+  try { return localStorage.getItem(claveVisible(id)) !== '0' } catch { return true }
+}
+export function guardarAsistenteVisible(id: string, visible: boolean) {
+  if (!id) return
+  try { localStorage.setItem(claveVisible(id), visible ? '1' : '0'); memoriaVisible.delete(id) }
+  catch { memoriaVisible.set(id, visible) }
+  window.dispatchEvent(new Event(EVENTO_VISIBILIDAD))
+}
+function suscribirVisibilidad(fn: () => void) {
+  window.addEventListener(EVENTO_VISIBILIDAD, fn)
+  window.addEventListener('storage', fn)
+  return () => { window.removeEventListener(EVENTO_VISIBILIDAD, fn); window.removeEventListener('storage', fn) }
+}
+export function usarAsistenteVisible(id: string): boolean {
+  return useSyncExternalStore(suscribirVisibilidad, () => leerAsistenteVisible(id), () => true)
 }

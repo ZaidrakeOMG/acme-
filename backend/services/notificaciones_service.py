@@ -39,6 +39,10 @@ CANALES_POR_EVENTO: dict[str, list[str]] = {
     "folio.reasignado": ["app", "push"],
     "acma.recordatorio": ["app", "push"],
     "acma.prueba": ["push"],
+    "acma.manual": ["app", "push"],
+    "rutas.publicada": ["app", "push"],
+    "rutas.recalculo_propuesto": ["app", "push"],
+    "rutas.recalculo_aplicado": ["app", "push"],
     "folio.estado": ["app", "push"],
     "chat.mensaje": ["app", "push"],
     "minuta.enviada": ["app", "push", "email"],
@@ -73,6 +77,7 @@ EVENTOS: dict[str, str] = {
     "chat.mensaje": "Nuevo mensaje de chat",
     "acma.recordatorio": "Recordatorio de novedades de ACMA",
     "acma.prueba": "Prueba de notificaciones ACMA",
+    "acma.manual": "Aviso de ACMA",
     "folio.estado": "Cambio de estado del folio",
     "folio.vencimiento": "Folio próximo a vencer",
     "folio.espera": "Folio en espera de confirmación",
@@ -91,6 +96,15 @@ EVENTOS: dict[str, str] = {
     "oc_activo.autorizada": "OC de activo autorizada: folio listo para asignar",
     "oc_activo.rechazada": "OC de activo rechazada",
     "oc_activo.equipo_incompleto": "Equipo instalado con ficha incompleta",
+    "rutas.publicada": "Ruta de trabajo publicada",
+    "rutas.recalculo_propuesto": "Propuesta de reasignación de ruta",
+    "rutas.recalculo_aplicado": "Ruta de trabajo actualizada",
+    "capacitacion.habilidad_retirada": "Certificación vencida",
+    "capacitacion.certificacion_por_vencer": "Certificación próxima a vencer",
+    "inventario.stock_negativo": "Inventario: existencia negativa",
+    "oc.creada": "Orden de compra pendiente de aprobación",
+    "oc.aprobada": "Orden de compra aprobada",
+    "oc.recibida": "Orden de compra recibida",
     "alerta": "Alerta del sistema",
 }
 
@@ -235,6 +249,18 @@ async def procesar(db: AsyncSession, ids: list[UUID] | None = None, limite: int 
                     folio = await db.get(Folio, UUID(fid)) if fid else None
                     if folio is None or u.id not in await destinatarios(folio):
                         await _marcar(db, n, EstadoNotificacion.omitida, "folio fuera de alcance")
+                        resumen["omitidas"] += 1
+                        continue
+                if n.evento == "acma.manual":
+                    remitente_id = n.cuerpo_json.get("datos", {}).get("remitente_id")
+                    remitente = await db.get(Usuario, UUID(remitente_id)) if remitente_id else None
+                    permitido = remitente is not None and remitente.estado == EstadoRegistro.activo and (
+                        remitente.rol == Rol.superadmin or
+                        (remitente.rol == Rol.admin_prestador and
+                         ((remitente.prestador_id is not None and remitente.prestador_id == u.prestador_id)
+                          or remitente.id == u.id)))
+                    if not permitido:
+                        await _marcar(db, n, EstadoNotificacion.omitida, "remitente fuera de alcance")
                         resumen["omitidas"] += 1
                         continue
                 if n.evento == "chat.mensaje":

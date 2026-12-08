@@ -32,7 +32,7 @@ from models.rutas import (
     DisparadorRecalculo, EstadoPlanRuta, EstadoRecalculo, ModoReasignacionAutomatica, RutaParada, RutaPlan,
     RutaRecalculo,
 )
-from services import auditoria, notificaciones
+from services import auditoria, notificaciones_service
 from services.rutas import distancias as dist
 from services.rutas import motor, planes_service
 
@@ -148,14 +148,14 @@ async def recalcular_parcial(db: AsyncSession, plan: RutaPlan, *, disparador: Di
     if cfg.modo_reasignacion_automatica == ModoReasignacionAutomatica.aplicar_y_avisar:
         await aplicar(db, recalculo, actor=actor, request=request)
     else:
-        notificaciones.enviar(
-            roles=["despachador", "admin_prestador"], prestador_id=plan.prestador_id,
-            titulo=f"Propuesta de reasignación: {len(movimientos)} folio(s)",
+        destinos = await notificaciones_service.destinatarios_por_rol(db, ["despachador", "admin_prestador"], prestador_id=plan.prestador_id)
+        await notificaciones_service.notificar(db, "rutas.recalculo_propuesto", destinos, prestador_id=plan.prestador_id,
+            asunto=f"Propuesta de reasignación: {len(movimientos)} folio(s)",
             cuerpo=(f"{recalculo.motivo}. Vence en {cfg.minutos_vigencia_propuesta} minutos y no cambia nada "
                     f"hasta que la aceptes."),
             datos={"recalculo_id": str(recalculo.id), "plan_rutas_id": str(plan.id),
-                   "movimientos": len(movimientos), "url": "/operaciones"},
-            canales=["app", "push"])
+                   "movimientos": len(movimientos)}, url="/operaciones",
+            canales=["app", "push"], enviar_ahora=False)
     log.info("recálculo %s por %s: %s movimientos, estado %s (%sms)", recalculo.id, disparador.value,
              len(movimientos), recalculo.estado.value, ms)
     return recalculo
@@ -234,12 +234,12 @@ async def aplicar(db: AsyncSession, recalculo: RutaRecalculo, *, actor: Actor | 
         tecnicos = {UUID(m["a_tecnico_id"]) for m in aplicados}
         tecnicos |= {UUID(m["de_tecnico_id"]) for m in aplicados if m.get("de_tecnico_id")}
         await planes_service.recalcular_horas(db, plan, sorted(tecnicos, key=str))
-    notificaciones.enviar(
-        roles=["despachador", "admin_prestador"], prestador_id=recalculo.prestador_id,
-        titulo=f"Reasignación automática aplicada: {len(aplicados)} folio(s)",
+    destinos = await notificaciones_service.destinatarios_por_rol(db, ["despachador", "admin_prestador"], prestador_id=recalculo.prestador_id)
+    await notificaciones_service.notificar(db, "rutas.recalculo_aplicado", destinos, prestador_id=recalculo.prestador_id,
+        asunto=f"Reasignación automática aplicada: {len(aplicados)} folio(s)",
         cuerpo=recalculo.motivo + (f" · {len(omitidos)} no se pudieron mover" if omitidos else ""),
-        datos={"recalculo_id": str(recalculo.id), "aplicados": len(aplicados), "url": "/operaciones"},
-        canales=["app", "push"])
+        datos={"recalculo_id": str(recalculo.id), "aplicados": len(aplicados)}, url="/operaciones",
+        canales=["app", "push"], enviar_ahora=False)
     if actor is not None:
         await auditoria.registrar_actor(db, actor, "rutas.recalculo_aplicado", request,
                                        prestador_id=recalculo.prestador_id,

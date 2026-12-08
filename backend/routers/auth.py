@@ -60,8 +60,9 @@ async def login(datos: LoginEntrada, request: Request, respuesta: Response, db: 
                          "refresh ya usado invalida toda la familia de sesiones; la sesión se cierra al vencer su vida "
                          "máxima configurable (30 días general y 7 días para roles administrativos por defecto) o por inactividad.")
 async def refresh(request: Request, respuesta: Response, db: DB) -> Tokens:
+    refresh_token = cookies.refresh_de(request)
     cookies.exigir_csrf(request)
-    _, tokens = await svc.refrescar(db, request, cookies.refresh_de(request))
+    _, tokens = await svc.refrescar(db, request, refresh_token)
     return _emitir(respuesta, tokens)
 
 
