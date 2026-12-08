@@ -59,3 +59,26 @@ def test_recordatorios_ventana_laboral_y_texto():
     assert ventana_recordatorio(datetime(2026, 12, 12, 14, 30, tzinfo=UTC)) is None
     assert "trabajos asignados" in vista_push("privado", "privado", {"evento": "acma.recordatorio"})[1]
     assert "prueba" in vista_push("privado", "privado", {"evento": "acma.prueba"})[0].lower()
+
+
+async def test_aviso_manual_rol_alcance_y_bandeja(cliente, auth, datos, monkeypatch):
+    from services import notificaciones_service
+    from tests.folios_utiles import SA, AP, TEC, OTRO_AP
+    monkeypatch.setattr(notificaciones_service, "_encolar_celery", lambda ids: None)
+    ruta = "/api/notificaciones/manual"
+    h = await auth(SA)
+    htec = await auth(TEC)
+    assert (await cliente.get(ruta + "/destinatarios", headers=htec)).status_code == 403
+    usuarios = (await cliente.get(ruta + "/destinatarios", headers=h)).json()
+    tec = (await cliente.get("/api/auth/yo", headers=htec)).json()["id"]
+    assert tec in {u["id"] for u in usuarios}
+    payload = {"destinatario_id": tec, "asunto": "Aviso operativo", "cuerpo": "Consulta tu jornada."}
+    assert (await cliente.post(ruta, headers=htec, json=payload)).status_code == 403
+    assert (await cliente.post(ruta, headers=await auth(OTRO_AP), json=payload)).status_code == 404
+    r = await cliente.post(ruta, headers=await auth(AP), json=payload)
+    assert r.status_code == 201, r.text
+    id_aviso = r.json()["id"]
+    assert (await cliente.get(ruta + "/" + id_aviso, headers=h)).status_code == 404
+    assert (await cliente.get(ruta + "/" + id_aviso, headers=await auth(AP))).json()["estado"] == "pendiente"
+    bandeja = (await cliente.get("/api/notificaciones", headers=htec)).json()
+    assert any(n["asunto"] == "Aviso operativo" and n["evento"] == "acma.manual" for n in bandeja)

@@ -54,6 +54,8 @@ def vista_push(titulo: str, cuerpo: str, datos: dict) -> tuple[str, str]:
         return titulo[:120], (cuerpo or "El estado de tu folio se ha actualizado. Consulta ACMA.")[:250]
     if evento == "acma.recordatorio":
         return "Recordatorio ACMA", "Revisa tu cuenta ACMA para conocer novedades y trabajos asignados."
+    if evento == "acma.manual":
+        return "Aviso de ACMA", "Tienes un nuevo aviso. Abre ACMA para consultar el mensaje."
     if evento == "acma.prueba":
         return "Prueba de notificaciones ACMA", "Esta es una prueba de recepción. No requiere ninguna acción."
     from services.notificaciones_service import EVENTOS

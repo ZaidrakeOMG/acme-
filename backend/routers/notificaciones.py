@@ -1,11 +1,15 @@
 """Bandeja de notificaciones y preferencias por evento (§6.1). P07."""
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select, text
 
 from core.dependencias import DB, Actor, ActorActual, requiere_rol
-from models.base import Rol
+from core.errors import ErrorAPI, no_encontrado
+from models.base import EstadoRegistro, Rol
+from models.minutas import CanalNotificacion, Notificacion
 from models.usuarios import Usuario
 from schemas.comun import RESPUESTAS_ERROR
 from schemas.minutas import MarcarLeidasEntrada, NotificacionSalida, PreferenciaEntrada, PreferenciaSalida
@@ -88,3 +92,71 @@ async def procesar(db: DB, actor: Actor = Depends(requiere_rol(Rol.superadmin, R
     r = await notificaciones_service.procesar(db)
     await db.commit()
     return r
+
+
+# Envío operativo manual: un destinatario explícito, sin WhatsApp, SMS ni datos de tokens.
+class AvisoManualEntrada(BaseModel):
+    destinatario_id: UUID
+    asunto: str = Field(min_length=1, max_length=120)
+    cuerpo: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("asunto", "cuerpo")
+    @classmethod
+    def limpiar(cls, valor: str) -> str:
+        valor = valor.strip()
+        if not valor:
+            raise ValueError("Escribe un mensaje")
+        return valor
+
+
+def _destinatarios_manuales(actor: Actor):
+    consulta = select(Usuario).where(Usuario.estado == EstadoRegistro.activo)
+    if actor.rol != Rol.superadmin:
+        consulta = consulta.where(Usuario.prestador_id == actor.prestador_id) if actor.prestador_id else consulta.where(Usuario.id == actor.id)
+    return consulta
+
+
+@router.get("/manual/destinatarios", summary="Destinatarios activos permitidos para avisos manuales")
+async def destinatarios_manuales(db: DB, actor: Actor = Depends(requiere_rol(Rol.superadmin, Rol.admin_prestador))):
+    usuarios = (await db.execute(_destinatarios_manuales(actor).order_by(Usuario.nombre))).scalars().all()
+    return [{"id": u.id, "nombre": u.nombre, "rol": u.rol.value} for u in usuarios]
+
+
+@router.post("/manual", status_code=201, summary="Enviar un aviso real a una cuenta de ACMA")
+async def enviar_manual(datos: AvisoManualEntrada, request: Request, db: DB,
+                        actor: Actor = Depends(requiere_rol(Rol.superadmin, Rol.admin_prestador))):
+    u = (await db.execute(_destinatarios_manuales(actor).where(Usuario.id == datos.destinatario_id))).scalar_one_or_none()
+    if u is None:
+        raise no_encontrado("Destinatario")
+    # Evita envíos masivos accidentales y dobles solicitudes concurrentes por administrador.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:clave, 0))"), {"clave": "aviso-manual:" + str(actor.id)})
+    recientes = (await db.execute(select(func.count(Notificacion.id)).where(
+        Notificacion.evento == "acma.manual", Notificacion.canal == CanalNotificacion.push,
+        Notificacion.cuerpo_json["datos"]["remitente_id"].astext == str(actor.id),
+        Notificacion.timestamp >= datetime.now(UTC) - timedelta(minutes=1)))).scalar_one()
+    if recientes >= 5:
+        raise ErrorAPI(429, "LIMITE_AVISOS", "Máximo cinco avisos manuales por minuto.")
+    filas = await notificaciones_service.notificar(db, "acma.manual", [u.id],
+        {"remitente_id": str(actor.id)}, asunto=datos.asunto, cuerpo=datos.cuerpo,
+        url="/notificaciones", tenant_id=u.tenant_id, prestador_id=u.prestador_id,
+        canales=["app", "push"], enviar_ahora=False)
+    push = next(n for n in filas if n.canal == CanalNotificacion.push)
+    await auditoria.registrar_actor(db, actor, "notificacion.manual", request,
+        recurso_tipo="notificacion", recurso_id=push.id,
+        despues={"destinatario_id": str(u.id)})
+    await db.commit()
+    # Tras el commit el worker puede ver la fila; el barrido periódico es el respaldo.
+    notificaciones_service._encolar_celery([str(push.id)])
+    return {"id": push.id, "estado": push.estado.value}
+
+
+@router.get("/manual/{aviso_id}", summary="Consultar resultado del aviso enviado por esta cuenta")
+async def estado_manual(aviso_id: UUID, db: DB,
+                        actor: Actor = Depends(requiere_rol(Rol.superadmin, Rol.admin_prestador))):
+    n = (await db.execute(select(Notificacion).where(
+        Notificacion.id == aviso_id, Notificacion.evento == "acma.manual",
+        Notificacion.canal == CanalNotificacion.push,
+        Notificacion.cuerpo_json["datos"]["remitente_id"].astext == str(actor.id)))).scalar_one_or_none()
+    if n is None:
+        raise no_encontrado("Aviso")
+    return {"id": n.id, "estado": n.estado.value}

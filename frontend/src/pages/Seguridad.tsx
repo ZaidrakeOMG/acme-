@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ConfiguracionCelular } from '../components/MiCelular'
 import { PreferenciasNotificaciones } from '../components/PreferenciasNotificaciones'
 import { FotoPerfil } from '../components/FotoPerfil'
 import { SelectorApariencia } from '../components/SelectorApariencia'
@@ -33,6 +34,7 @@ export function Seguridad() {
       <FotoPerfil />
       <SelectorApariencia />
       <PreferenciasNotificaciones />
+      <ConfiguracionCelular />
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
 
       <Tarjeta titulo="Verificación en dos pasos (TOTP)">
