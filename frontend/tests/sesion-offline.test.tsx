@@ -88,3 +88,13 @@ describe('Sesión offline acotada', () => {
     await waitFor(()=>expect(eventos).toEqual(['guardar_respuesta','evidencia','enviar_respuesta']))
   })
 })
+
+
+it('la visibilidad del asistente se conserva por usuario en el dispositivo', async () => {
+  const { leerAsistenteVisible, guardarAsistenteVisible } = await import('../src/services/asistenteBurbuja')
+  guardarAsistenteVisible('cuenta-prueba-1', false)
+  expect(leerAsistenteVisible('cuenta-prueba-1')).toBe(false)
+  expect(leerAsistenteVisible('cuenta-prueba-2')).toBe(true)
+  guardarAsistenteVisible('cuenta-prueba-1', true)
+  expect(leerAsistenteVisible('cuenta-prueba-1')).toBe(true)
+})

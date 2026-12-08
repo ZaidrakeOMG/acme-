@@ -138,7 +138,7 @@ describe('Medidores de activos (F2-04)', () => {
     expect(await screen.findByText('Horas de operación')).toBeInTheDocument()
     expect(screen.getByTestId(`medidor-${TIPO}`)).toHaveTextContent('480.0 h')
     // Las lecturas se ven en la gráfica y también en texto, con su método.
-    expect(screen.getByTestId(`grafica-${MED}`)).toBeInTheDocument()
+    expect(await screen.findByTestId(`grafica-${MED}`)).toBeInTheDocument()
     expect(within(screen.getByTestId(`lecturas-${MED}`)).getByText(/480.0 h · Estimada/)).toBeInTheDocument()
     expect(within(screen.getByTestId(`lecturas-${MED}`)).getByText(/472.0 h · Operador/)).toBeInTheDocument()
     // El próximo mantenimiento por uso, con su fecha estimada y la ventana del plan.

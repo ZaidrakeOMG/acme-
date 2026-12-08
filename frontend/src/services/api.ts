@@ -14,6 +14,12 @@ const CLAVE_SESION = 'acma.sesion'
 const COOKIE_CSRF = 'acma_csrf'
 const BASE = '/api'
 
+// Android guarda las cookies httpOnly mediante CookieManager; no transferimos tokens a JavaScript ni a preferencias.
+function persistirCookiesAndroid() {
+  try { (window as Window & { AcmaPush?: { postMessage: (m: string) => void } }).AcmaPush?.postMessage('persistir-sesion') }
+  catch { /* APK anterior: persistencia ordinaria de WebView */ }
+}
+
 export class ErrorAPI extends Error implements ErrorEstandar {
   codigo: string
   mensaje: string
@@ -93,6 +99,7 @@ export const sesion = {
     } catch {
       /* Sin almacenamiento: la sesión depende de las cookies y la pestaña. */
     }
+    persistirCookiesAndroid()
     if (compartir) canalAuth?.postMessage({ tipo: 'tokens', tokens })
   },
   limpiar(compartir = true) {
@@ -108,6 +115,7 @@ export const sesion = {
     } catch {
       /* sin almacenamiento */
     }
+    persistirCookiesAndroid()
     if (compartir) canalAuth?.postMessage({ tipo: 'salir' })
   },
   /** Sin secretos persistidos: solo la marca y la cookie CSRF legible. */
@@ -169,7 +177,9 @@ export function refrescar(): Promise<boolean> {
             signal: controlador.signal,
           })
           if (!r.ok) {
-            // Los 5xx y la pérdida de red no deben borrar una sesión recuperable.
+            // Un CSRF temporal no demuestra que la sesión haya sido revocada.
+            const fallo = await aErrorAPI(r)
+            if (fallo.codigo === 'CSRF_INVALIDO') return false
             if (r.status === 401 || r.status === 403) {
               sesion.limpiar()
               alExpirarSesion?.()

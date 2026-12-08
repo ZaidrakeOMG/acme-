@@ -99,7 +99,7 @@ describe('Constructor', () => {
     expect(post.esquema.secciones[0]!.campos[0]!.tipo).toBe('texto')
     expect(post.rol_destino).toEqual(['tecnico'])
     await userEvent.click(screen.getByRole('button', { name: 'Publicar' }))
-    await userEvent.type(screen.getByLabelText('Notas de versión'), 'Primera versión')
+    await userEvent.type(await screen.findByLabelText('Notas de versión'), 'Primera versión')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar y publicar' }))
     expect(await screen.findByText('Publicada la versión 1')).toBeInTheDocument()
     expect(llamadas.find((l) => l.clave === `POST /api/formularios/${FORM_ID}/publicar`)?.cuerpo).toEqual({ notas_version: 'Primera versión' })
