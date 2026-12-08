@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { mensajeDeError } from '../../../services/api'
+import { esPushAndroid } from '../../../services/pushAndroid'
 import { descargarEvidencia, descargarMiniaturaEvidencia, eliminarEvidencia, subirEvidencia } from '../../../services/formularios/respuestas'
 import type { Campo, Evidencia } from '../../../types/formularios'
 import type { PropsCampo } from './basicos'
@@ -21,12 +22,11 @@ async function blobDeCanvas(canvas: HTMLCanvasElement, tipo = 'image/png', calid
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo generar la imagen'))), tipo, calidad))
 }
 
-function dimensiones(archivo: Blob): Promise<{ ancho: number; alto: number }> {
+function dimensiones(url: string): Promise<{ ancho: number; alto: number }> {
   return new Promise((res, rej) => {
-    const url = URL.createObjectURL(archivo)
     const img = new Image()
-    img.onload = () => { res({ ancho: img.naturalWidth, alto: img.naturalHeight }); URL.revokeObjectURL(url) }
-    img.onerror = () => { rej(new Error('Imagen inválida')); URL.revokeObjectURL(url) }
+    img.onload = () => res({ ancho: img.naturalWidth, alto: img.naturalHeight })
+    img.onerror = () => rej(new Error('Imagen inválida'))
     img.src = url
   })
 }
@@ -39,7 +39,7 @@ let cerrarCamaraActiva: (() => void) | null = null
 export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloLectura, calidadDefaults }: PropsEvidencia) {
   const cfg = campo.config
   const [error, setError] = useState<string | null>(null)
-  const [pendiente, setPendiente] = useState<{ blob: Blob; url: string; ancho: number; alto: number; ok: boolean; problemas: string[] } | null>(null)
+  const [pendiente, setPendiente] = useState<{ blob: Blob; url: string; ancho: number; alto: number; ok: boolean; revisando: boolean; problemas: string[] } | null>(null)
   const [anotando, setAnotando] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const [camara, setCamara] = useState<MediaStream | null>(null)
@@ -50,6 +50,10 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
   const [lista, setLista] = useState(false)
   const [capturando, setCapturando] = useState(false)
   const bloqueoCaptura = useRef(false)
+  const bloqueoSubida = useRef(false)
+  const entradaCamara = useRef<HTMLInputElement>(null)
+  const fotosLocales = useRef(new Map<string, Blob>())
+  const nativa = esPushAndroid()
   const fotos = evidencias.filter((e) => e.tipo === 'foto')
   const minimos = {
     tamano_minimo_kb: cfg.calidad?.tamano_minimo_kb ?? calidadDefaults?.tamano_minimo_kb ?? 0,
@@ -104,9 +108,14 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
       if (v.srcObject === camara) v.srcObject = null
     }
   }, [camara])
+  const urlPendiente = pendiente?.url
   useEffect(() => {
-    if (pendiente) return () => URL.revokeObjectURL(pendiente.url)
-  }, [pendiente])
+    if (urlPendiente) return () => URL.revokeObjectURL(urlPendiente)
+  }, [urlPendiente])
+  useEffect(() => {
+    const ids = new Set(evidencias.map(e => e.id))
+    for (const id of fotosLocales.current.keys()) if (!ids.has(id)) fotosLocales.current.delete(id)
+  }, [evidencias])
 
   async function abrirCamara() {
     if (abriendo || streamRef.current || bloqueoCaptura.current) return
@@ -171,9 +180,12 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
       const contexto = canvas.getContext('2d')
       if (!contexto) throw new Error('No se pudo preparar la fotografía')
       contexto.drawImage(v, 0, 0)
-      const blob = await blobDeCanvas(canvas, 'image/jpeg', 0.92)
+      const ancho = canvas.width, alto = canvas.height
+      // Ya tenemos el fotograma: libera la cámara antes de codificar el JPEG.
       cerrarCamara()
-      await evaluar(blob)
+      const blob = await blobDeCanvas(canvas, 'image/jpeg', 0.92)
+      canvas.width = canvas.height = 0
+      await evaluar(blob, { ancho, alto })
     } catch (e) {
       setError(mensajeDeError(e))
     } finally {
@@ -182,33 +194,46 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
     }
   }
 
-  async function evaluar(blob: Blob) {
+  async function evaluar(blob: Blob, medidas?: { ancho: number; alto: number }) {
     setError(null)
+    const url = URL.createObjectURL(blob)
+    // La vista local no espera la red ni una segunda descarga. Validar antes de aceptar.
+    setPendiente({ blob, url, ancho: 0, alto: 0, ok: false, revisando: true, problemas: [] })
     try {
-      const { ancho, alto } = await dimensiones(blob)
+      const { ancho, alto } = medidas ?? await dimensiones(url)
       const problemas: string[] = []
       if (blob.size < minimos.tamano_minimo_kb * 1024) problemas.push(`Pesa ${Math.round(blob.size / 1024)} KB; mínimo ${minimos.tamano_minimo_kb} KB`)
       if (ancho < minimos.resolucion_minima_ancho || alto < minimos.resolucion_minima_alto) problemas.push(`${ancho}×${alto} px; mínimo ${minimos.resolucion_minima_ancho}×${minimos.resolucion_minima_alto}`)
+      setPendiente({ blob, url, ancho, alto, ok: problemas.length === 0, revisando: false, problemas })
       if (cfg.vista_previa_confirmacion === false && problemas.length === 0) await subir(blob, null, null)
-      else setPendiente({ blob, url: URL.createObjectURL(blob), ancho, alto, ok: problemas.length === 0, problemas })
     } catch (e) {
+      setPendiente(null)
       setError(mensajeDeError(e))
     }
   }
 
   async function subir(blob: Blob, anotaciones: Record<string, unknown> | null, anotada: Blob | null) {
-    if (!respuestaId) return
+    if (!respuestaId || bloqueoSubida.current) return
+    bloqueoSubida.current = true
     setSubiendo(true)
     setError(null)
     try {
       const e = await subirEvidencia(respuestaId, { archivo: blob, nombre: `foto-${fotos.length + 1}.jpg`, campoClave: campo.clave, etiqueta: etiquetaSiguiente,
                                                     orden: fotos.length, anotaciones: anotaciones ?? undefined, imagenAnotada: anotada })
+      // Reutiliza la foto capturada para la miniatura: no descarga otra copia.
+      fotosLocales.current.set(e.id, blob)
+      // Limita la memoria de la WebView en formularios con muchas evidencias.
+      if (fotosLocales.current.size > 3) {
+        const primera = fotosLocales.current.keys().next().value
+        if (primera) fotosLocales.current.delete(primera)
+      }
       onEvidencias([...evidencias, e])
       setPendiente(null)
       setAnotando(false)
     } catch (err) {
       setError(mensajeDeError(err))
     } finally {
+      bloqueoSubida.current = false
       setSubiendo(false)
     }
   }
@@ -219,10 +244,10 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
       <ul className="flex flex-wrap gap-2">
         {fotos.map((f) => (
           <li key={f.id} className="relative">
-            <MiniaturaEvidencia evidencia={f} respuestaId={respuestaId} />
+            <MiniaturaEvidencia evidencia={f} respuestaId={respuestaId} local={fotosLocales.current.get(f.id)} />
             {f.etiqueta && <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] text-white">{f.etiqueta}</span>}
             {!soloLectura && <button type="button" aria-label={`Quitar ${f.etiqueta ?? f.nombre_original}`} className="absolute -right-1 -top-1 h-5 w-5 rounded-full bg-red-600 text-xs text-white"
-                                     onClick={() => void eliminarEvidencia(respuestaId, f.id).then(() => onEvidencias(evidencias.filter((x) => x.id !== f.id))).catch((e) => setError(mensajeDeError(e)))}>✕</button>}
+                                     disabled={subiendo || capturando || !!pendiente} onClick={() => void eliminarEvidencia(respuestaId, f.id).then(() => onEvidencias(evidencias.filter((x) => x.id !== f.id))).catch((e) => setError(mensajeDeError(e)))}>✕</button>}
           </li>
         ))}
       </ul>
@@ -240,12 +265,16 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
               </div>
             </>
           ) : (
-            <button type="button" disabled={abriendo || capturando || subiendo} className="rounded-lg bg-primario px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={() => void abrirCamara()}>{abriendo ? 'Abriendo cámara…' : '📷 Tomar foto'}</button>
+            <button type="button" disabled={abriendo || capturando || subiendo} className="rounded-lg bg-primario px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={() => {
+              if (nativa) entradaCamara.current?.click()
+              else void abrirCamara()
+            }}>{abriendo ? 'Abriendo cámara…' : '📷 Tomar foto'}</button>
           )}
           <div className="flex flex-wrap gap-2">
+            {nativa && !camara && <button type="button" disabled={abriendo || capturando || subiendo} className="rounded-lg border px-4 py-2 text-sm" onClick={() => void abrirCamara()}>Cámara integrada</button>}
             <label className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm">
               Cámara del dispositivo
-              <input type="file" accept="image/*" capture="environment" disabled={capturando || subiendo} className="sr-only" aria-label={`Archivo de ${campo.etiqueta}`}
+              <input ref={entradaCamara} type="file" accept="image/*" capture="environment" disabled={capturando || subiendo} className="sr-only" aria-label={`Archivo de ${campo.etiqueta}`}
                      onClick={cerrarCamara} onChange={(e) => { const f = e.target.files?.[0]; if (f) { cerrarCamara(); void evaluar(f) } e.target.value = '' }} />
             </label>
             {cfg.origen === 'camara_galeria' && <label className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm">
@@ -257,19 +286,20 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
         </div>
       )}
       {pendiente && (
-        <div className={`rounded-lg border-2 p-3 ${pendiente.ok ? 'border-green-500 bg-green-50' : 'border-red-500 bg-red-50'}`} data-testid="vista-previa-foto">
+        <div className={`rounded-lg border-2 p-3 ${pendiente.revisando ? 'border-slate-300 bg-slate-50' : pendiente.ok ? 'border-green-500 bg-green-50' : 'border-red-500 bg-red-50'}`} data-testid="vista-previa-foto">
           <div className="flex items-start gap-3">
             <img src={pendiente.url} alt="Vista previa" className="h-28 w-28 rounded object-cover" />
             <div className="flex-1 text-sm">
-              <p className={`font-semibold ${pendiente.ok ? 'text-green-800' : 'text-red-800'}`}>{pendiente.ok ? '● Calidad correcta' : '● Calidad insuficiente'}</p>
-              <p className="text-xs text-slate-600">{pendiente.ancho}×{pendiente.alto} px · {Math.round(pendiente.blob.size / 1024)} KB</p>
+              <p className={`font-semibold ${pendiente.ok ? 'text-green-800' : 'text-red-800'}`}>{pendiente.revisando ? 'Revisando calidad…' : pendiente.ok ? '● Calidad correcta' : '● Calidad insuficiente'}</p>
+              <p className="text-xs text-slate-600">{!pendiente.revisando && `${pendiente.ancho}×${pendiente.alto} px · `}{Math.round(pendiente.blob.size / 1024)} KB</p>
               {pendiente.problemas.map((p) => <p key={p} className="text-xs text-red-700">{p}</p>)}
             </div>
           </div>
+          {subiendo && <p role="status" className="mt-2 text-xs text-slate-600">Guardando evidencia… Puedes seguir llenando los demás campos.</p>}
           <div className="mt-2 flex flex-wrap gap-2">
-            {pendiente.ok && !anotando && <button type="button" disabled={subiendo} className="rounded-lg bg-primario px-3 py-1.5 text-sm text-white" onClick={() => void subir(pendiente.blob, null, null)}>Aceptar</button>}
-            {pendiente.ok && cfg.permitir_anotacion && !anotando && <button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={() => setAnotando(true)}>Anotar</button>}
-            <button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={() => { setPendiente(null); setAnotando(false) }}>{pendiente.ok ? 'Descartar' : 'Volver a tomar'}</button>
+            {pendiente.ok && !anotando && <button type="button" disabled={subiendo || soloLectura} className="rounded-lg bg-primario px-3 py-1.5 text-sm text-white" onClick={() => void subir(pendiente.blob, null, null)}>Aceptar</button>}
+            {pendiente.ok && cfg.permitir_anotacion && !anotando && <button type="button" disabled={subiendo || soloLectura} className="rounded-lg border px-3 py-1.5 text-sm" onClick={() => setAnotando(true)}>Anotar</button>}
+            <button type="button" disabled={subiendo || pendiente.revisando || soloLectura} className="rounded-lg border px-3 py-1.5 text-sm" onClick={() => { setPendiente(null); setAnotando(false) }}>{pendiente.ok ? 'Descartar' : 'Volver a tomar'}</button>
           </div>
           {anotando && <Anotador imagen={pendiente.url} alGuardar={(anot, blob) => void subir(pendiente.blob, anot, blob)} alCancelar={() => setAnotando(false)} />}
         </div>
@@ -279,7 +309,7 @@ export function Fotografia({ campo, respuestaId, evidencias, onEvidencias, soloL
   )
 }
 
-function MiniaturaEvidencia({ evidencia, respuestaId }: { evidencia: Evidencia; respuestaId: string }) {
+function MiniaturaEvidencia({ evidencia, respuestaId, local }: { evidencia: Evidencia; respuestaId: string; local?: Blob }) {
   const [url, setUrl] = useState<string | null>(null)
   const [visible, setVisible] = useState(false)
   const [fallo, setFallo] = useState(false)
@@ -295,17 +325,18 @@ function MiniaturaEvidencia({ evidencia, respuestaId }: { evidencia: Evidencia; 
     return () => observer.disconnect()
   }, [])
   useEffect(() => {
-    if (!visible) return
+    if (!visible && !local) return
     let activo = true
     let objeto: string | null = null
     setUrl(null)
     setFallo(false)
     const cargar = intento ? descargarEvidencia : descargarMiniaturaEvidencia
-    cargar(respuestaId, evidencia.id).then(b => {
+    const fuente = local ? Promise.resolve(local) : cargar(respuestaId, evidencia.id)
+    fuente.then(b => {
       if (activo) { objeto = URL.createObjectURL(b); setUrl(objeto) }
     }).catch(() => { if (activo) setFallo(true) })
     return () => { activo = false; if (objeto) URL.revokeObjectURL(objeto) }
-  }, [respuestaId, evidencia.id, visible, intento])
+  }, [respuestaId, evidencia.id, visible, intento, local])
   return <div ref={contenedor} className="h-20 w-20 rounded bg-slate-200">
     {url ? <img src={url} loading="lazy" decoding="async" alt={evidencia.etiqueta ?? evidencia.nombre_original} className="h-20 w-20 rounded object-cover" />
       : fallo ? <button type="button" onClick={()=>setIntento(x=>x+1)} className="h-full w-full p-1 text-xs text-slate-700">Ver original</button> : null}

@@ -68,8 +68,27 @@ export const crearRespuesta = (formularioId: string, origen: string, contexto: C
 /** Única puerta de escritura de valores (guardado parcial, reanudable). */
 export const guardarRespuesta = (respuestaId: string, respuestas: Record<string, unknown>) => transporte.guardar(respuestaId, respuestas)
 
-export const enviarRespuesta = (respuestaId: string) => transporte.enviar(respuestaId)
-export const subirEvidencia = (respuestaId: string, e: EvidenciaSubida) => transporte.subirEvidencia(respuestaId, e)
+// Evita sellar o abandonar una respuesta mientras se está guardando una evidencia.
+const subidasActivas = new Map<string, Set<Promise<Evidencia>>>()
+export async function esperarEvidencias(respuestaId: string): Promise<void> {
+  const pendientes = subidasActivas.get(respuestaId)
+  if (pendientes?.size) await Promise.all([...pendientes])
+}
+export const enviarRespuesta = async (respuestaId: string) => {
+  await esperarEvidencias(respuestaId)
+  return transporte.enviar(respuestaId)
+}
+export async function subirEvidencia(respuestaId: string, e: EvidenciaSubida): Promise<Evidencia> {
+  const pendientes = subidasActivas.get(respuestaId) ?? new Set<Promise<Evidencia>>()
+  subidasActivas.set(respuestaId, pendientes)
+  const subida = Promise.resolve().then(() => transporte.subirEvidencia(respuestaId, e))
+  pendientes.add(subida)
+  try { return await subida }
+  finally {
+    pendientes.delete(subida)
+    if (!pendientes.size) subidasActivas.delete(respuestaId)
+  }
+}
 export const eliminarEvidencia = (respuestaId: string, evidenciaId: string) => transporte.eliminarEvidencia(respuestaId, evidenciaId)
 
 export interface MiFormularioLocal { formulario: Formulario; en_progreso: Respuesta[]; enviados: number }
