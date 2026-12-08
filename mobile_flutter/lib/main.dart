@@ -98,6 +98,12 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
         if (!mounted) return;
         final n = m.notification;
         if (n == null) return;
+        // FCM muestra automáticamente los avisos en segundo plano. En primer plano, Android necesita publicación explícita.
+        if (Platform.isAndroid) {
+          unawaited(const MethodChannel('acma/avisos').invokeMethod<bool>('mostrar', {
+            'id': m.messageId, 'titulo': n.title ?? 'Aviso ACMA', 'cuerpo': n.body ?? '',
+          }).then<void>((_) {}, onError: (Object _) {}));
+        }
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -203,10 +209,15 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
       final uri = Uri.tryParse(await controlador.currentUrl() ?? '');
       if (uri == null || !ConfiguracionAcma.mismoOrigen(base, uri)) return;
       final estado = await Permission.notification.status;
+      Map<dynamic, dynamic>? canal;
+      try { canal = await const MethodChannel('acma/avisos').invokeMapMethod<dynamic, dynamic>('estado'); }
+      catch (_) { /* versión anterior */ }
       await controlador.runJavaScript(
         'window.__acmaNotificacionesAutorizadas = ${estado.isGranted};'
+        'window.__acmaCanalAvisos = ${jsonEncode(canal)};'
         'window.__acmaGpsNativoDisponible = true;'
-        'window.__acmaAppVersion = "0.1.14";',
+        'window.__acmaAppVersion = "0.1.15";'
+        "window.dispatchEvent(new Event('acma:estado-push'));",
       );
     } catch (_) {
       // La pantalla continúa operativa: el canal nativo es la primera opción.
@@ -255,6 +266,11 @@ class _VistaAcmaState extends State<VistaAcma> with WidgetsBindingObserver {
         if (actual == null || !ConfiguracionAcma.mismoOrigen(origen, actual)) return;
         if (mensaje.message == 'registrar') await _registrarPush();
         if (mensaje.message == 'persistir-sesion') await _persistirCookiesAndroid();
+        if (mensaje.message == 'estado-push') await _publicarNotificacionesEnWeb();
+        if (mensaje.message == 'ajustes-push') {
+          try { await const MethodChannel('acma/avisos').invokeMethod<void>('ajustes'); }
+          catch (_) { await openAppSettings(); }
+        }
       }());
     });
     final puentePermisos = controller.addJavaScriptChannel(

@@ -37,11 +37,12 @@ def _enviar(token, titulo, cuerpo, datos):
     from services.push_service import vista_push
     asunto, mensaje = vista_push(titulo, cuerpo, datos)
     try:
-        messaging.send(messaging.Message(token=token,
+        identificador = messaging.send(messaging.Message(token=token,
             notification=messaging.Notification(title=asunto, body=mensaje),
             data={k:str(datos[k]) for k in ("folio_id", "evento") if datos.get(k) is not None},
             android=messaging.AndroidConfig(priority="high", ttl=timedelta(hours=6),
-                notification=messaging.AndroidNotification(sound="default", priority="high", visibility="private"))), app=app)
+                notification=messaging.AndroidNotification(channel_id="acma_avisos", sound="default", priority="high", visibility="private"))), app=app)
+        log.info("FCM aceptó mensaje %s para evento %s", identificador, datos.get("evento", ""))
         return "ok"
     except messaging.UnregisteredError:
         return "invalido"

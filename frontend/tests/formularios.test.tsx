@@ -95,14 +95,14 @@ describe('Constructor', () => {
     await userEvent.click(screen.getByTestId('paleta-texto'))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     // Guardar navega a la ruta del ID y remonta el constructor; espera la vista persistida.
-    expect(await screen.findByRole('button', { name: 'Versiones', exact: true })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Versiones$/ })).toBeInTheDocument()
     const post = llamadas.find((l) => l.clave === 'POST /api/formularios')?.cuerpo as { esquema: EsquemaFormulario; rol_destino: string[] }
     expect(post.esquema.secciones[0]!.campos[0]!.tipo).toBe('texto')
     expect(post.rol_destino).toEqual(['tecnico'])
     // El primer clic puede coincidir con el remontaje de la ruta guardada.
     // Esperar explícitamente la carga del formulario persistido evita operar sobre el anterior.
     await waitFor(() => expect(llamadas.some(l => l.clave === `GET /api/formularios/${FORM_ID}`)).toBe(true))
-    await userEvent.click(await screen.findByRole('button', { name: 'Publicar', exact: true }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Publicar$/ }))
     const dialogoPublicar = await screen.findByRole('dialog', { name: 'Publicar versión' })
     await userEvent.type(within(dialogoPublicar).getByLabelText('Notas de versión'), 'Primera versión')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar y publicar' }))
