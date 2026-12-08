@@ -50,8 +50,12 @@ def endpoint_permitido(endpoint: str) -> bool:
 def vista_push(titulo: str, cuerpo: str, datos: dict) -> tuple[str, str]:
     """Texto operativo limitado para avisos de SO. No mostrar mensajes privados ni datos de clientes."""
     evento = datos.get("evento", "")
-    if datos.get("folio_id") and evento in ("folio.nuevo", "folio.asignado", "folio.estado", "folio.vencimiento"):
+    if datos.get("folio_id") and evento in ("folio.nuevo", "folio.asignado", "folio.reasignado", "folio.estado", "folio.vencimiento"):
         return titulo[:120], (cuerpo or "El estado de tu folio se ha actualizado. Consulta ACMA.")[:250]
+    if evento == "acma.recordatorio":
+        return "Recordatorio ACMA", "Revisa tu cuenta ACMA para conocer novedades y trabajos asignados."
+    if evento == "acma.prueba":
+        return "Prueba de notificaciones ACMA", "Esta es una prueba de recepción. No requiere ninguna acción."
     from services.notificaciones_service import EVENTOS
     etiqueta = EVENTOS.get(evento)
     return (etiqueta or "Nuevo aviso de ACMA")[:120], "Tienes una actualización. Abre ACMA para consultar los detalles."
@@ -147,27 +151,28 @@ async def enviar_a_usuarios(db: AsyncSession, usuarios: list[UUID], titulo: str,
                 s.activa = False
         await sistema.commit()
     from services import push_android_service
-    enviados += await push_android_service.enviar(usuarios, titulo, cuerpo, datos or {})
+    try:
+        enviados += await push_android_service.enviar(usuarios, titulo, cuerpo, datos or {})
+    except Exception:
+        if not enviados:
+            raise
+        log.warning("Envío Android fallido; el canal web sí aceptó el aviso")
     return enviados
 
 
 @folio_estados.suscribir
 async def _push_por_transicion(db: AsyncSession, folio: Folio, anterior: EstadoFolio, nuevo: EstadoFolio, actor: ActorFolio, contexto: dict) -> None:
-    """§5.1: el operador recibe notificaciones de cambios de estado; el técnico, de su asignación/cancelación."""
-    if nuevo in (EstadoFolio.asignado, EstadoFolio.reasignado):
-        from services.folio_push_eventos import avisar_folio
-        await avisar_folio(db, folio, 'asignado', 'Folio asignado')
-        return
-    texto = TEXTO_ESTADO.get(nuevo)
-    if not texto:
-        return
-    destinatarios = [folio.capturado_por]
-    if nuevo in (EstadoFolio.asignado, EstadoFolio.cancelado, EstadoFolio.autorizado) and folio.tecnico_id:
-        destinatarios.append(folio.tecnico_id)
-    if isinstance(actor, Actor) and actor.rol in (Rol.operador, Rol.tecnico):
-        destinatarios = [d for d in destinatarios if d != actor.id]  # quien ejecuta la acción no se notifica a sí mismo
-    await enviar_a_usuarios(db, destinatarios, f"Folio {folio.numero_folio} {texto}",
-                            datos={"evento": "folio.estado", "folio_id": str(folio.id), "estado": nuevo.value, "url": f"/campo/folio/{folio.id}"})
+    """Persistir los avisos en la misma transacción que el folio; Celery los envía tras el commit."""
+    from services.folio_push_eventos import avisar_folio
+    if nuevo == EstadoFolio.asignado:
+        await avisar_folio(db, folio, "asignado", "Trabajo asignado")
+    elif nuevo == EstadoFolio.reasignado:
+        await avisar_folio(db, folio, "reasignado", "Trabajo en reasignación",
+                           "Se está actualizando la asignación del trabajo.")
+    elif nuevo in TEXTO_ESTADO:
+        await avisar_folio(db, folio, "estado", "Actualización de folio",
+                           f"El folio {TEXTO_ESTADO[nuevo]}. Consulta ACMA.",
+                           excluir=getattr(actor, "id", None), estado=nuevo.value)
 
 
 @folio_estados.suscribir_creacion

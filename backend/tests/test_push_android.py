@@ -46,3 +46,16 @@ def test_endpoint_push_solo_proveedores_conocidos():
     assert not endpoint_permitido("http://fcm.googleapis.com/demo")
     assert not endpoint_permitido("https://fcm.googleapis.com.evil.example/demo")
     assert not endpoint_permitido("https://127.0.0.1/demo")
+
+
+
+def test_recordatorios_ventana_laboral_y_texto():
+    from datetime import datetime, UTC
+    from services.recordatorios_push import ventana_recordatorio
+    from services.push_service import vista_push
+    assert ventana_recordatorio(datetime(2026, 12, 8, 14, 30, tzinfo=UTC)) is not None
+    assert ventana_recordatorio(datetime(2026, 12, 8, 22, 10, tzinfo=UTC)) is not None
+    assert ventana_recordatorio(datetime(2026, 12, 8, 18, 0, tzinfo=UTC)) is None
+    assert ventana_recordatorio(datetime(2026, 12, 12, 14, 30, tzinfo=UTC)) is None
+    assert "trabajos asignados" in vista_push("privado", "privado", {"evento": "acma.recordatorio"})[1]
+    assert "prueba" in vista_push("privado", "privado", {"evento": "acma.prueba"})[0].lower()

@@ -47,9 +47,13 @@ def _enviar(token, titulo, cuerpo, datos):
         return "invalido"
 
 async def enviar(usuarios, titulo, cuerpo, datos):
-    if not config.firebase_service_account_json or not usuarios:
+    if not usuarios:
         return 0
-    enviados=0
+    if not config.firebase_service_account_json:
+        log.warning("FCM no configurado")
+        return 0
+    enviados = 0
+    fallos = []
     async with nueva_sesion(CONTEXTO_SISTEMA) as db:
         tokens=(await db.execute(text("""SELECT p.token FROM push_android p JOIN usuarios u ON u.id=p.usuario_id
           WHERE p.usuario_id = ANY(CAST(:ids AS uuid[])) AND u.estado='activo'
@@ -62,6 +66,10 @@ async def enviar(usuarios, titulo, cuerpo, datos):
                 elif r=="invalido":
                     await db.execute(text("DELETE FROM push_android WHERE token=:token"), {"token":token})
             except Exception as e:
+                fallos.append(type(e).__name__)
                 log.warning("FCM no entregado: %s", type(e).__name__)
         await db.commit()
+    log.info("FCM: evento=%s dispositivos=%d aceptados=%d errores=%d", datos.get("evento", ""), len(tokens), enviados, len(fallos))
+    if fallos and not enviados:
+        raise RuntimeError("FCM rechazó el envío: " + ", ".join(sorted(set(fallos))))
     return enviados

@@ -34,6 +34,11 @@ MENSAJERIA = {CanalNotificacion.whatsapp, CanalNotificacion.sms}
 CANALES_POR_DEFECTO: list[str] = ["app", "push", "email"]
 # Canales por evento cuando el usuario no tiene preferencia (los demás eventos usan los tres de Fase 1).
 CANALES_POR_EVENTO: dict[str, list[str]] = {
+    "folio.nuevo": ["app", "push"],
+    "folio.asignado": ["app", "push"],
+    "folio.reasignado": ["app", "push"],
+    "acma.recordatorio": ["app", "push"],
+    "acma.prueba": ["push"],
     "folio.estado": ["app", "push"],
     "chat.mensaje": ["app", "push"],
     "minuta.enviada": ["app", "push", "email"],
@@ -62,6 +67,12 @@ EVENTOS: dict[str, str] = {
     "calificacion.bajo_desempeno": "Calificación del Admin UN bajo el umbral",
     "aprobacion.pendiente": "Folio pendiente de tu autorización",
     "aprobacion.bloqueada": "Aprobación bloqueada por tiempo límite",
+    "folio.nuevo": "Nuevo folio",
+    "folio.asignado": "Trabajo asignado",
+    "folio.reasignado": "Trabajo en reasignación",
+    "chat.mensaje": "Nuevo mensaje de chat",
+    "acma.recordatorio": "Recordatorio de novedades de ACMA",
+    "acma.prueba": "Prueba de notificaciones ACMA",
     "folio.estado": "Cambio de estado del folio",
     "folio.vencimiento": "Folio próximo a vencer",
     "folio.espera": "Folio en espera de confirmación",
@@ -215,6 +226,25 @@ async def procesar(db: AsyncSession, ids: list[UUID] | None = None, limite: int 
                     from services import folio_vencimientos
                     if not await folio_vencimientos.vigente_para_envio(db, u.id, n.cuerpo_json.get("datos", {})):
                         await _marcar(db, n, EstadoNotificacion.omitida, "vencimiento no vigente o fuera de alcance")
+                        resumen["omitidas"] += 1
+                        continue
+                if n.evento in ("folio.nuevo", "folio.asignado", "folio.reasignado", "folio.estado"):
+                    from models.folios import Folio
+                    from services.folio_push_eventos import destinatarios
+                    fid = n.cuerpo_json.get("datos", {}).get("folio_id")
+                    folio = await db.get(Folio, UUID(fid)) if fid else None
+                    if folio is None or u.id not in await destinatarios(folio):
+                        await _marcar(db, n, EstadoNotificacion.omitida, "folio fuera de alcance")
+                        resumen["omitidas"] += 1
+                        continue
+                if n.evento == "chat.mensaje":
+                    from models.chat import ChatParticipante
+                    cid = n.cuerpo_json.get("datos", {}).get("chat_id")
+                    activo = (await db.execute(select(ChatParticipante.id).where(
+                        ChatParticipante.chat_id == UUID(cid), ChatParticipante.usuario_id == u.id,
+                        ChatParticipante.activo.is_(True)).limit(1))).scalar_one_or_none() if cid else None
+                    if activo is None:
+                        await _marcar(db, n, EstadoNotificacion.omitida, "chat fuera de alcance")
                         resumen["omitidas"] += 1
                         continue
                 enviados = await push_service.enviar_a_usuarios(db, [u.id], n.asunto, n.cuerpo_json.get("cuerpo", ""), {**n.cuerpo_json.get("datos", {}), "url": n.url or "/notificaciones", "evento": n.evento})

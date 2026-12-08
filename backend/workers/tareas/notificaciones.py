@@ -27,4 +27,19 @@ def enviar_notificaciones(ids: list[str] | None = None) -> dict:
 @celery_app.task(name="acma.enviar_notificaciones_pendientes")
 def enviar_notificaciones_pendientes() -> dict:
     """Barrido periódico: lo que quedó pendiente sin broker o tras un fallo transitorio."""
-    return asyncio.run(enviar_notificaciones_async(None))
+    return asyncio.run(ciclo_notificaciones_async())
+
+
+async def ciclo_notificaciones_async(url: str | None = None) -> dict:
+    # El Beat de producción ya ejecuta esta tarea cada dos minutos.
+    # Separar la transacción para que un recordatorio no bloquee otros avisos.
+    from services.recordatorios_push import generar_recordatorios
+    try:
+        async with sesion_tarea(url=url) as db:
+            cantidad = await generar_recordatorios(db)
+            await db.commit()
+            if cantidad:
+                log.info("Recordatorios ACMA encolados: %s", cantidad)
+    except Exception:
+        log.exception("No se pudieron generar recordatorios ACMA")
+    return await enviar_notificaciones_async(None, url=url)
