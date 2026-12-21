@@ -36,11 +36,11 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     const ondas = Array.from(svg.querySelectorAll<SVGPathElement>('[data-onda]'))
     const dibujarOndas = (t: number) => {
       ondas.forEach((onda, i) => {
-        const y = 138 + i * 7
+        const y = alto * (.40 + i * .025)
         const fase = t * .65 + i * .12
         const a = Math.sin(fase) * 38
         const b = Math.cos(fase * .8) * 45
-        onda.setAttribute('d', `M -80 ${y + 48} C 240 ${y + 65 + a}, 360 ${y - 110 + b}, 620 ${y - 46 + a} S 960 ${y + 100 + b}, 1280 ${y - 65}`)
+        onda.setAttribute('d', `M -80 ${y + 48} C ${ancho*.2} ${y + 65 + a}, ${ancho*.3} ${y - 110 + b}, ${ancho*.52} ${y - 46 + a} S ${ancho*.8} ${y + 100 + b}, ${ancho+80} ${y - 65}`)
       })
     }
     const grupos = Array.from(svg.querySelectorAll<SVGGElement>('.acma-polvo-luz'))
@@ -183,11 +183,11 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
         <stop offset="1" stopColor="#fff0f3" stopOpacity="0" />
       </radialGradient>
     </defs>
-    {variante === 'panel' && <g fill="none" stroke="#ffd9e2" strokeWidth="1.15">
+    {<g fill="none" stroke="#ffd9e2" strokeWidth="1.15">
       {Array.from({ length: 14 }, (_, i) => {
-        const y = 138 + i * 7
+        const y = alto * (.40 + i * .025)
         return <path key={i} data-onda="" opacity={.14 + i * .019}
-          d={`M -80 ${y + 48} C 240 ${y + 65}, 360 ${y - 110}, 620 ${y - 46} S 960 ${y + 100}, 1280 ${y - 65}`} />
+          d={`M -80 ${y + 48} C ${ancho*.2} ${y + 65}, ${ancho*.3} ${y - 110}, ${ancho*.52} ${y - 46} S ${ancho*.8} ${y + 100}, ${ancho+80} ${y - 65}`} />
       })}
     </g>}
     <g data-particulas-reactivas="">
