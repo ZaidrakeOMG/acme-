@@ -12,21 +12,21 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
     if (!svg || !zona) return
     const orbita = svg.querySelector<SVGGElement>('.acma-acceso-orbita')
     let frame = 0, angulo = 0, anterior = 0, x = 0, y = 0, tx = 0, ty = 0
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     const mover = (e: PointerEvent) => { const r = zona.getBoundingClientRect(); tx = (e.clientX-r.left-r.width/2)/r.width*70; ty = (e.clientY-r.top-r.height/2)/r.height*70 }
     const salir = () => { tx = 0; ty = 0 }
     const tick = (t: number) => {
-      if (!document.hidden && (movimiento === 'animado' || (movimiento === 'sistema' && !media.matches))) {
+      if (!document.hidden && (movimiento === 'animado' || (movimiento === 'sistema' && !media?.matches))) {
         angulo = (angulo + Math.min(50, anterior ? t-anterior : 0)*.045)%360
         x += (tx-x)*.075; y += (ty-y)*.075
-        orbita?.setAttribute('transform', `translate(${x} ${y}) rotate(${angulo} 320 320)`)
+        orbita?.style.setProperty('transform', `translate(${x}px, ${y}px) rotate(${angulo}deg)`)
       }
       anterior = t
-      frame = requestAnimationFrame(tick)
+      frame = window.requestAnimationFrame?.(tick) ?? 0
     }
     window.addEventListener('pointermove', mover, { passive: true }); zona.addEventListener('pointerleave', salir)
     frame = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('pointermove', mover); zona.removeEventListener('pointerleave', salir) }
+    return () => { window.cancelAnimationFrame?.(frame); window.removeEventListener('pointermove', mover); zona.removeEventListener('pointerleave', salir) }
   }, [movimiento])
   return (
     <main className="acma-acceso" data-movimiento={movimiento}>
@@ -44,7 +44,7 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
       </div>
       <aside ref={panel} className="acma-acceso-foto acma-acceso-editorial">
         <svg ref={arte} className="acma-acceso-arte" viewBox="0 0 640 640" fill="none" aria-hidden="true">
-          <g className="acma-acceso-orbita" style={{ animation: 'none', transformOrigin: '0 0' }}>
+          <g className="acma-acceso-orbita" style={{ animation: 'none', transformOrigin: '320px 320px' }}>
             {Array.from({ length: 24 }, (_, i) => <ellipse key={i} cx="320" cy="320" rx={105 + i * 6} ry={70 + i * 5} transform={`rotate(${i * 7.5} 320 320)`} stroke="currentColor" strokeWidth=".85" opacity={.18 + i * .012} />)}
           </g>
           <circle cx="320" cy="320" r="94" stroke="currentColor" strokeOpacity=".35" strokeDasharray="2 8" />
