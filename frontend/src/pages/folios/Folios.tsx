@@ -29,10 +29,10 @@ export function Folios() {
   const esAprobador = usuario && ROLES_APROBADOR.includes(usuario.rol)
 
   return (
-    <div>
+    <div className="acma-folios">
       <Encabezado
         titulo="Folios"
-        descripcion={usuario?.rol === 'tecnico' ? 'Consulta únicamente los folios que tienes asignados.' : 'Ciclo de vida de §6.8.6: captura con validaciones automáticas, revisión, aprobación multinivel, asignación y cierre.'}
+        descripcion={usuario?.rol === 'tecnico' ? 'Consulta únicamente los folios que tienes asignados.' : 'Consulta el estado de cada solicitud, su prioridad y el técnico asignado.'}
         acciones={
           <div className="flex flex-wrap gap-2">
             {esAprobador && <Link to="/folios/aprobaciones"><Boton variante="secundario">Aprobaciones</Boton></Link>}
@@ -40,7 +40,7 @@ export function Folios() {
           </div>
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="acma-folios-filtros mb-4">
         <select aria-label="Estado" value={estado} onChange={(e) => setEstado(e.target.value)} className="min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:w-auto sm:text-sm">
           <option value="">Todos los estados</option>
           {ESTADOS_FOLIO.map((e) => <option key={e} value={e}>{NOMBRE_ESTADO[e]}</option>)}
@@ -58,15 +58,26 @@ export function Folios() {
           <option value="correctivo">Correctivo</option><option value="preventivo">Preventivo</option><option value="especial">Especial</option>
         </select>
         <Buscador etiqueta="Buscar folio" placeholder="Número o descripción" alBuscar={setQ} />
-        <div className="ml-auto flex w-full gap-1 text-sm sm:w-auto">
-          <button className={`min-h-11 flex-1 rounded-lg px-3 py-2 sm:flex-none ${vista === 'tabla' ? 'bg-primario text-white' : 'border border-slate-300'}`} onClick={() => setVista('tabla')}>Tabla</button>
-          <button className={`rounded-lg px-3 py-1.5 ${vista === 'kanban' ? 'bg-primario text-white' : 'border border-slate-300'}`} onClick={() => setVista('kanban')}>Kanban</button>
+        <div className="acma-vistas flex gap-1 text-sm" role="group" aria-label="Vista de folios">
+          {(['tabla', 'kanban'] as const).map(tipoVista => (
+            <button key={tipoVista} type="button" aria-pressed={vista === tipoVista}
+              onClick={() => setVista(tipoVista)}>
+              <svg aria-hidden="true" viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="2" y="2" width="14" height="14" rx="2"/>
+                <path d={tipoVista === 'tabla' ? 'M2 7h14M2 11.5h14M7 7v9' : 'M6.6 2v14M11.4 2v14'} />
+              </svg>
+              {tipoVista === 'tabla' ? 'Tabla' : 'Kanban'}
+            </button>
+          ))}
         </div>
       </div>
+      {!error && !cargando && <p role="status" className="mb-3 text-xs font-semibold tabular-nums text-slate-500">
+        {folios.length} {folios.length === 1 ? 'folio' : 'folios'}
+      </p>}
       {error && <div className="mb-4"><Aviso>{error}</Aviso></div>}
       {cargando && !datos && <p className="text-sm text-slate-500">Cargando folios…</p>}
       {vista === 'tabla' ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-2">
+        <div className="acma-folios-lista rounded-xl border border-slate-200 bg-white p-2">
           <Tabla
             filas={folios}
             vacio="No hay folios con esos filtros"

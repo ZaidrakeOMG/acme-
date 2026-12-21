@@ -1,7 +1,7 @@
 """Arranque de ACMA para Railway o VPS: URL publica HTTPS y secretos solo en backend.
 
 Railway define RAILWAY_PUBLIC_DOMAIN cuando se crea un dominio público.
-La web React integrada y el APK Flutter deben apuntar al mismo origen HTTPS.
+La web Astro integrada y el APK Flutter deben apuntar al mismo origen HTTPS.
 No crea ni migra ninguna tabla de Supabase.
 """
 from __future__ import annotations
@@ -78,14 +78,18 @@ def main() -> int:
         print("[ACMA CONFIG] " + str(error), file=sys.stderr)
         return 1
 
-    print("[ACMA] Arrancando FastAPI + React (HTTPS en Railway / proxy externo).", flush=True)
-    os.execvp(
-        "uvicorn",
-        [
-            "uvicorn", "main:app", "--host", "0.0.0.0", "--port", str(puerto),
-            "--workers", str(workers),
-        ],
-    )
+    # La imagen integrada incluye el servidor Rust. Las instalaciones Python
+    # existentes conservan su lanzador. Ambos ejecutan el mismo contrato ASGI.
+    servidor = os.environ.get("ACMA_SERVIDOR", "uvicorn")
+    if servidor not in {"granian", "uvicorn"}:
+        print("[ACMA CONFIG] ACMA_SERVIDOR debe ser granian o uvicorn", file=sys.stderr)
+        return 1
+    opciones = ["--host", "0.0.0.0", "--port", str(puerto), "--workers", str(workers)]
+    print(f"[ACMA] Arrancando Astro + FastAPI con {servidor}.", flush=True)
+    if servidor == "granian":
+        os.execvp("granian", ["granian", "--interface", "asgi", "--ws", *opciones, "servidor_asgi:app"])
+    else:
+        os.execvp("uvicorn", ["uvicorn", "main:app", *opciones])
     return 0
 
 

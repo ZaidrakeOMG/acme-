@@ -161,6 +161,18 @@ describe('RoleHub', () => {
     expect(document.documentElement.style.getPropertyValue('--color-primario')).toBe('#123456')
   })
 
+  it('encuentra módulos por nombre sin acentos y conserva el alcance del rol', async () => {
+    await entrarComo('tecnico')
+    const buscador = await screen.findByRole('searchbox', { name: 'Buscar módulos' })
+    fireEvent.change(buscador, { target: { value: 'biblioteca tecnica' } })
+    expect(screen.getByTestId('modulo-biblioteca')).toHaveAttribute('href', '/biblioteca')
+    expect(screen.queryByTestId('modulo-inventario')).not.toBeInTheDocument()
+    fireEvent.change(buscador, { target: { value: 'auditoria' } })
+    expect(screen.queryByTestId('modulo-auditoria')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos' }))
+    expect(screen.getByTestId('modulo-inventario')).toBeInTheDocument()
+  })
+
   it('una ruta sin permiso muestra aviso en lugar de la pantalla', async () => {
     await entrarComo('tecnico', {}, '/auditoria')
     expect(await screen.findByText('Tu rol no tiene acceso a este módulo.')).toBeInTheDocument()

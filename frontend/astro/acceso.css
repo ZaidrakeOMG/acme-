@@ -1,0 +1,137 @@
+@font-face {
+  font-family: 'Manrope ACMA';
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* El fondo industrial se descarga junto al resto de recursos locales de la PWA. */
+.acma-acceso {
+  --vino: #aa0d2f;
+  --tinta: #191d23;
+  --papel: #fff;
+  --borde: #cbd0d6;
+  --enlace: #a20b2b;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--papel);
+  color: var(--tinta);
+  font: 500 1rem/1.5 'Manrope ACMA', 'Segoe UI', sans-serif;
+}
+.acma-acceso-panel {
+  display: grid;
+  place-items: center;
+  padding: 3rem clamp(2.25rem, 6vw, 7rem);
+  min-width: 0;
+}
+.acma-acceso-centro { width: min(100%, 25rem); min-width: 0; }
+.acma-acceso-identidad {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: clamp(2.75rem, 7vh, 5.25rem);
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+}
+.acma-acceso-logo {
+  display: grid;
+  align-items: center;
+  width: 5.75rem;
+  height: 4.55rem;
+  overflow: hidden;
+}
+.acma-acceso-logo img { width: 8.5rem; max-width: none; margin: -2rem 0 -2rem -1.38rem; }
+.acma-acceso-identidad > :last-child { padding-left: 1.25rem; border-left: 1px solid var(--borde); }
+.acma-acceso-foto {
+  margin: 1rem 1rem 1rem 0;
+  border-radius: 1rem;
+  background: #382f2a url('./media/mantenimiento.webp') 53% 40% / cover no-repeat;
+}
+.acma-acceso-formulario h1 {
+  font-size: clamp(1.9rem, 3vw, 2.45rem);
+  color: var(--tinta);
+  font-weight: 735;
+  letter-spacing: -.048em;
+  line-height: 1.17;
+  text-wrap: balance;
+  margin-bottom: 2.15rem;
+}
+.acma-acceso-formulario form > :is(label, div):not(:last-child) { margin-bottom: 1.35rem; }
+.acma-acceso-formulario :is(label > span:first-child, label[for][class*="mb-"]) {
+  margin-bottom: .5rem;
+  font-size: .9rem;
+  font-weight: 650;
+  color: var(--tinta);
+}
+.acma-acceso-formulario input:not([type="checkbox"]) {
+  min-height: 3.2rem;
+  border-color: var(--borde);
+  border-radius: .55rem;
+  font-size: 1rem;
+  background-color: var(--papel);
+  box-shadow: 0 1px 2px #20222606;
+}
+.acma-acceso-formulario input[aria-invalid] { border-color: var(--enlace); }
+.acma-acceso-formulario input:not([type="checkbox"]):focus {
+  border-color: var(--enlace);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--enlace) 12%, transparent);
+}
+.acma-acceso-formulario button { cursor: pointer; }
+.acma-acceso-formulario button:disabled { cursor: not-allowed; }
+.acma-acceso-formulario .bg-primario {
+  min-height: 3.2rem;
+  margin-top: .55rem;
+  border-radius: .55rem;
+  font-size: 1rem;
+  font-weight: 680;
+  background: var(--vino);
+  box-shadow: none;
+}
+.acma-acceso-formulario form:has(input[autocomplete="username"]):has(input[autocomplete="current-password"]) button[type="submit"]::after {
+  content: "→" / "";
+  font: 400 1.3rem/1 Arial, sans-serif;
+}
+.acma-acceso-formulario button.text-primario { color: var(--enlace); font-weight: 630; min-height: 2.75rem; }
+.acma-acceso-formulario .bg-primario:hover:not(:disabled) { background: #910827; filter: none; }
+html[data-acma-tema="oscuro"] .acma-acceso {
+  --papel: #161921;
+  --tinta: #f6f7f9;
+  --borde: #48505f;
+  --enlace: #ffafbe;
+}
+html[data-acma-tema="oscuro"] .acma-acceso-logo { background: white; border-radius: .55rem; }
+html[data-acma-tema="oscuro"] .acma-acceso-logo img { transform: scale(.82); }
+@media (max-width: 820px) {
+  .acma-acceso { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .acma-acceso-foto {
+    grid-row: 1;
+    height: clamp(8rem, 24svh, 16rem);
+    margin: max(.75rem, env(safe-area-inset-top)) .75rem 0;
+    border-radius: .8rem;
+    background-position: 50% 20%;
+  }
+  .acma-acceso-panel { align-items: start; padding: clamp(1.6rem, 5svh, 3.5rem) 1.625rem max(1rem, env(safe-area-inset-bottom)); }
+  .acma-acceso-identidad { margin-bottom: 2rem; gap: .95rem; font-size: .8rem; }
+  .acma-acceso-logo { width: 4.65rem; height: 3.6rem; }
+  .acma-acceso-logo img { width: 6.7rem; margin-left: -1.04rem; }
+  .acma-acceso-identidad > :last-child { padding-left: .95rem; }
+  .acma-acceso-formulario h1 { margin-bottom: 1.6rem; }
+}
+@media (max-width: 820px) and (max-height: 690px) {
+  .acma-acceso { grid-template-rows: 1fr; }
+  .acma-acceso-foto { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .acma-acceso:not([data-movimiento="reducido"]) .acma-acceso-foto { animation: acma-revelar .62s cubic-bezier(.18,.77,.25,1) both; }
+  .acma-acceso:not([data-movimiento="reducido"]) .acma-acceso-formulario > :is(form, .space-y-4) {
+    animation: acma-entrada .32s ease-out both;
+  }
+  .acma-acceso:not([data-movimiento="reducido"]) button::after { transition: transform .18s ease-out; }
+  .acma-acceso:not([data-movimiento="reducido"]) button:hover::after { transform: translateX(.22rem); }
+}
+@keyframes acma-revelar { from { opacity: .25; clip-path: inset(0 0 0 8% round 1rem); } to { opacity: 1; clip-path: inset(0 round 1rem); } }
+@keyframes acma-entrada { from { opacity: 0; transform: translateY(7px); } }

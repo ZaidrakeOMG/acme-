@@ -4,6 +4,20 @@ import { describe, expect, it, vi } from 'vitest'
 import { perfil, renderApp, simularApi, TOKENS } from './utilidades'
 
 describe('Login', () => {
+  it('permite revisar la contraseña sin perder el valor ni enviar el formulario', async () => {
+    const llamadas = simularApi({})
+    renderApp()
+    const clave = await screen.findByLabelText('Contraseña')
+    await userEvent.type(clave, 'ejemplo local')
+    expect(clave).toHaveAttribute('type', 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
+    expect(clave).toHaveAttribute('type', 'text')
+    expect(clave).toHaveValue('ejemplo local')
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
+    expect(clave).toHaveAttribute('type', 'password')
+    expect(llamadas.some(l => l.clave === 'POST /api/auth/login')).toBe(false)
+  })
+
   it('valida el formulario antes de llamar a la API', async () => {
     const llamadas = simularApi({})
     renderApp()

@@ -33,3 +33,7 @@ mobile_flutter/android/*.jks
 mobile_flutter/android/*.keystore
 *.jks
 *.keystore
+
+# Salidas de compilación locales de Astro y del motor Rust
+frontend/.astro/
+rust/motor/target/

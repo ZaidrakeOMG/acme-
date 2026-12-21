@@ -10,6 +10,7 @@ import { IndicadorConectividad } from './IndicadorConectividad'
 import { IndicadorEstadoTestBot } from './IndicadorEstadoTestBot'
 import { useIndicadoresTestBot, type IndicadoresTestBot } from '../services/testbotEstadoVisual'
 import { IconoAcma } from './IconosAcma'
+import { useMovimiento } from '../services/temaApariencia'
 import { TestBotAcma } from './TestBotAcma'
 
 class RecuperacionModulo extends Component<{ children: ReactNode }, { fallo: boolean }> {
@@ -30,14 +31,16 @@ class RecuperacionModulo extends Component<{ children: ReactNode }, { fallo: boo
 
 const GRUPOS: GrupoModulo[] = ['Operación', 'Seguimiento', 'Administración', 'Finanzas y activos', 'Análisis']
 
-function nombreActual(modulos: Modulo[], pathname: string): string {
+function nombreActual(modulos: Modulo[], pathname: string, search: string): string {
   if (pathname === '/') return 'Centro de operaciones'
   if (pathname === '/seguridad') return 'Configuración de mi cuenta'
   if (pathname === '/mi-ubicacion') return 'Compartir mi ubicación'
+  const actual = modulos.find(m => m.ruta === pathname + search)
+  if (actual) return actual.nombre
   const encontrados = modulos.filter(m => {
     const ruta = m.ruta.split('?')[0]
     return pathname === ruta || pathname.startsWith(ruta + '/')
-  }).sort((a, b) => b.ruta.length - a.ruta.length)
+  }).sort((a, b) => (b.ruta.split('?')[0] ?? '').length - (a.ruta.split('?')[0] ?? '').length)
   return encontrados[0]?.nombre ?? 'Espacio de trabajo'
 }
 
@@ -168,6 +171,7 @@ export function AppShell() {
 
 function AppShellContenido() {
   const { bloqueado } = usarMiUbicacion()
+  const movimiento = useMovimiento()
   const { usuario, cerrarSesion, modoOffline } = useAuth()
   const asistenteVisible = usarAsistenteVisible(usuario?.id ?? '')
   const indicadoresTestBot = useIndicadoresTestBot(usuario?.id ?? '', usuario?.rol === 'superadmin')
@@ -242,15 +246,19 @@ function AppShellContenido() {
   }, [menuAbierto, anchoMovil])
 
   const modulos = useMemo(() => usuario ? modulosDe(usuario.rol, usuario.modulos_habilitados).filter(m => m.ruta) : [], [usuario?.rol, usuario?.modulos_habilitados])
+  const titulo = nombreActual(modulos, ubicacion.pathname, ubicacion.search)
+  useEffect(() => {
+    document.title = titulo + ' · ACMA'
+    return () => { document.title = 'Gestión de mantenimiento · ACMA' }
+  }, [titulo])
   if (!usuario) return null
-  const titulo = nombreActual(modulos, ubicacion.pathname)
   const volverAlInicio = () => {
     setMenuAbierto(false)
     if (!menuFijado) setMenuDesplegado(false)
   }
 
   return (
-    <div inert={bloqueado} aria-hidden={bloqueado || undefined} className="acma-shell flex min-h-dvh min-w-0 bg-fondo lg:flex">
+    <div data-movimiento={movimiento} inert={bloqueado} aria-hidden={bloqueado || undefined} className="acma-shell flex min-h-dvh min-w-0 bg-fondo lg:flex">
       {menuAbierto && anchoMovil && (
         <button type="button" aria-label="Cerrar navegación" onClick={() => setMenuAbierto(false)}
           className="fixed inset-0 z-40 bg-[#08162b]/70 backdrop-blur-[3px] lg:hidden" />
@@ -276,7 +284,7 @@ function AppShellContenido() {
             {(anchoMovil || menuVisibleEscritorio) && (
               <div className="min-w-0">
                 <strong className="block text-xl font-extrabold tracking-[.13em] text-white">ACMA</strong>
-                {(anchoMovil || menuFijado) && <span className="block text-[10px] font-medium tracking-wide text-white/55">PLATAFORMA EMPRESARIAL</span>}
+                {(anchoMovil || menuFijado) && <span className="block text-[10px] font-medium tracking-wide text-white/55">MANTENIMIENTO</span>}
               </div>
             )}
           </NavLink>
@@ -367,18 +375,18 @@ function AppShellContenido() {
               <IconoAcma nombre="menu" />
             </button>
             <div className="min-w-0">
-              <p className="hidden text-[11px] font-semibold uppercase tracking-[.14em] text-slate-400 sm:block">Plataforma de mantenimiento</p>
-              <p className="truncate text-[15px] font-bold text-[#28262b] sm:text-lg">{titulo}</p>
+              <p className="hidden truncate text-[11px] font-semibold uppercase tracking-[.12em] text-slate-500 sm:block">{usuario.tema?.prestador ?? 'ACMA'}</p>
+              <p className="line-clamp-2 text-sm font-bold leading-tight text-slate-900 sm:text-lg">{titulo}</p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <div className="hidden rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 xl:flex"><IndicadorConectividad /></div>
+            <div className="hidden xl:flex"><IndicadorConectividad /></div>
             <CampanaNotificaciones />
             <div className="relative">
               <button type="button" aria-label="Opciones de usuario" aria-expanded={perfilAbierto}
                 onClick={() => setPerfilAbierto(v => !v)}
-                className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm transition hover:border-slate-300 hover:bg-slate-50">
+                className="flex min-h-11 items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50">
                 <AvatarPerfil nombre={usuario.nombre} foto={usuario.foto_perfil} className="acma-avatar bg-[#f8e7eb] text-[#92203b]" />
                 <span className="hidden max-w-40 min-w-0 text-left xl:block">
                   <span className="block truncate text-xs font-bold text-slate-800">{usuario.nombre}</span>

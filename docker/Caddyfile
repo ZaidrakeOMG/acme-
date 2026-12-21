@@ -64,7 +64,7 @@
 		header @estaticos Cache-Control "public, max-age=31536000, immutable"
 
 		# SPA: cualquier ruta que no sea un archivo existente la resuelve React Router.
-		try_files {path} /index.html
+		try_files {path}.html {path} /index.html
 		file_server
 	}
 }

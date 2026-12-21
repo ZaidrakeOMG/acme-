@@ -1,3 +1,4 @@
+@import "../astro/acceso.css";
 @import 'tailwindcss';
 
 /* Colores de marca: el prestador los sobrescribe en tiempo de ejecución (AuthContext.aplicarTema). */

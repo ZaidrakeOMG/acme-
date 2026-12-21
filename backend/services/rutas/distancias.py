@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import config
+from services import motor_nativo
 from models.rutas import DistanciaCache, ProveedorDistancias, RutasConfiguracion, VELOCIDADES_DEFAULT
 
 log = logging.getLogger("acma.rutas.distancias")
@@ -305,4 +306,9 @@ def metros_al_trazo(p: Punto, trazo: list[Punto]) -> float:
         return float("inf")
     if len(trazo) == 1:
         return metros_linea_recta(p, trazo[0])
-    return min(metros_al_segmento(p, trazo[i], trazo[i + 1]) for i in range(len(trazo) - 1))
+    return motor_nativo.ejecutar(
+        "metros_al_trazo",
+        lambda: ((p.lat, p.lng), [(v.lat, v.lng) for v in trazo]),
+        lambda: min(metros_al_segmento(p, trazo[i], trazo[i + 1]) for i in range(len(trazo) - 1)),
+        tolerancia=1e-6,
+    )

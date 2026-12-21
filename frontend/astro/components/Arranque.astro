@@ -1,0 +1,11 @@
+<div class="arranque" role="status" aria-label="Cargando ACMA">
+  <img src="/icono.svg" alt="ACMA" width="98" height="98" />
+</div>
+<style>
+  .arranque { display: grid; place-content: center; min-height: 100dvh; background: white; }
+  .arranque::after { content: ""; height: 2px; background: #ac092a; transform-origin: left; }
+  @media (prefers-reduced-motion: no-preference) {
+    .arranque::after { animation: carga 1.4s cubic-bezier(.22,.68,.3,1) both; }
+    @keyframes carga { from { transform: scaleX(0); } }
+  }
+</style>

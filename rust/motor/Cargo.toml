@@ -1,0 +1,15 @@
+[package]
+name = "acma-motor"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "acma_motor"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py312"], optional = true }
