@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { movimientoActual, suscribirMovimiento } from '../../services/temaApariencia'
 
-/** Fondo inspirado en la referencia visual de ARY: partículas flotantes y puntos de luz, sin líneas.
+/** Fondo inspirado en la referencia visual de ARY: partículas flotantes, puntos de luz y ondas en el panel.
  * Motor SVG con reloj de animación independiente del puntero y del CSS. */
 export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acceso' }) {
   const ref = useRef<SVGSVGElement>(null)
@@ -33,6 +33,16 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     let ultimoDibujo = 0
     const movil = window.matchMedia?.('(pointer: coarse)')?.matches ?? false
     let tiempo = 0
+    const ondas = Array.from(svg.querySelectorAll<SVGPathElement>('[data-onda]'))
+    const dibujarOndas = (t: number) => {
+      ondas.forEach((onda, i) => {
+        const y = 138 + i * 7
+        const fase = t * .65 + i * .12
+        const a = Math.sin(fase) * 38
+        const b = Math.cos(fase * .8) * 45
+        onda.setAttribute('d', `M -80 ${y + 48} C 240 ${y + 65 + a}, 360 ${y - 110 + b}, 620 ${y - 46 + a} S 960 ${y + 100 + b}, 1280 ${y - 65}`)
+      })
+    }
     const grupos = Array.from(svg.querySelectorAll<SVGGElement>('.acma-polvo-luz'))
     const activo = () => primerPlano && intersecta && !document.hidden
     const animar = () => movimientoActual() === 'animado' ||
@@ -52,6 +62,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       // El fondo ornamental no necesita 60/120 dibujos por segundo en pantallas táctiles.
       if (!movil || ahora - ultimoDibujo >= 66) {
         dibujarParticulas(tiempo)
+        dibujarOndas(tiempo)
         ultimoDibujo = ahora
       }
       animacion = requestAnimationFrame(tick)
@@ -67,6 +78,7 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       }
       if (!animar()) {
         grupos.forEach(g => g.removeAttribute('transform'))
+        dibujarOndas(0)
       }
     }
 
@@ -171,6 +183,13 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
         <stop offset="1" stopColor="#fff0f3" stopOpacity="0" />
       </radialGradient>
     </defs>
+    {variante === 'panel' && <g fill="none" stroke="#ffd9e2" strokeWidth="1.15">
+      {Array.from({ length: 14 }, (_, i) => {
+        const y = 138 + i * 7
+        return <path key={i} data-onda="" opacity={.14 + i * .019}
+          d={`M -80 ${y + 48} C 240 ${y + 65}, 360 ${y - 110}, 620 ${y - 46} S 960 ${y + 100}, 1280 ${y - 65}`} />
+      })}
+    </g>}
     <g data-particulas-reactivas="">
     {Array.from({ length: 3 }, (_, grupo) => <g key={grupo} className={'acma-polvo-luz acma-polvo-' + grupo}>
       {puntos.map((p,i) => i % 3 === grupo ? <circle key={i} data-punto="" data-radio={p.r}
