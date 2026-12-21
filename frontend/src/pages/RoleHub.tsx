@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Particulas } from './auth/Particulas'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { movimientoActual } from '../services/temaApariencia'
 import { Link } from 'react-router'
 import { modulosDe, NOMBRE_ROL, type GrupoModulo, type Modulo } from '../config/modulos'
 import { IconoAcma } from '../components/IconosAcma'
@@ -31,8 +31,7 @@ export function RoleHub() {
   return (
     <div className="acma-hub space-y-6">
       <section className="acma-hub-portada acma-superficie-interactiva relative isolate overflow-hidden text-white" data-testid="portada-interactiva">
-        <Particulas variante="panel" />
-        <PlanoMecanico />
+        <OndasPortada />
         <div className="acma-saludo">
           <p className="acma-fecha">{fecha.format(new Date())}</p>
           <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">Hola, {primerNombre}</h1>
@@ -114,30 +113,51 @@ function TarjetaModulo({ modulo }: { modulo: Modulo }) {
   )
 }
 
-/** Vista técnica de un rodamiento. Los elementos giran alrededor de un mismo eje. */
-function PlanoMecanico() {
-  return (
-    <svg viewBox="0 0 520 236" className="acma-rodamiento" aria-hidden="true" fill="none" stroke="currentColor">
-      <g strokeWidth=".65" opacity=".52">
-        <path d="M10 118H520M320 0v236" strokeDasharray="13 4 2 4" />
-        <path d="M230 18H96l-18 18h-54m206 182H96l-18-18h-54M106 18v200m-5-195 10-10m-10 210 10-10M430 41h67m-67 154h67M486 41v154m-5-149 10-10m-10 164 10-10" />
-        <circle cx="320" cy="118" r="144" strokeDasharray="4 5" />
-      </g>
-      <g transform="translate(320 118)">
-        {[115,110,92,88,58,53,39,37].map(r => <circle key={r} r={r} strokeWidth={r===92 || r===53 ? 2 : 1}/>)}
-        <g className="acma-corona">
-          {Array.from({length:12}, (_,i) => (
-            <g key={i} transform={'rotate(' + i*30 + ')'}>
-              <circle cy="-73" r="14" fill="currentColor" fillOpacity=".14" />
-              <path d="M-9-73a9 9 0 0 1 9-9" />
-              <circle cy="-101" r="4" /><path d="M-7-101H7M0-108v14" strokeWidth=".55" />
-              <path d="M-15-54l-8-32M15-54l8-32" opacity=".6" />
-            </g>
-          ))}
-        </g>
-        <path d="M-81 81a115 115 0 0 1 0-162M81-81a115 115 0 0 1 0 162" strokeWidth="3" />
-        <path d="M-145 0h290M0-132v264" strokeDasharray="8 4 2 4" strokeWidth=".65" />
-      </g>
-    </svg>
-  )
+function OndasPortada() {
+  const ref = useRef<SVGSVGElement>(null)
+  const curva = (i: number, t: number, y: number) => Array.from({length: 41}, (_, j) => {
+    const x = j * 30
+    const altura = 120 + (i - 5) * 10 + Math.sin(x / 155 - t + i * .19) * 38 + Math.sin(x / 280 + t * .65) * 24 + y * Math.sin(x / 1200 * Math.PI)
+    return (j ? 'L' : 'M') + x + ' ' + altura.toFixed(2)
+  }).join(' ')
+  useEffect(() => {
+    const svg = ref.current, zona = svg?.parentElement
+    if (!svg || !zona || !window.requestAnimationFrame) return
+    const paths = Array.from(svg.querySelectorAll('path'))
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let frame = 0, t = 0, last = 0, y = 0, target = 0, paused = false
+    const mover = (e: PointerEvent) => { const r = zona.getBoundingClientRect(); target = r.height ? ((e.clientY-r.top)/r.height-.5)*100 : 0 }
+    const salir = () => { target = 0 }
+    const pausa = () => { paused = true }
+    const reanuda = () => { paused = false; last = 0 }
+    const tick = (now: number) => {
+      const activo = !paused && !document.hidden && (movimientoActual() === 'animado' || (movimientoActual() === 'sistema' && !media?.matches))
+      if (activo) {
+        t += last ? Math.min(now-last,50)/850 : 0
+        y += (target-y)*.09
+        paths.forEach((p,i) => p.setAttribute('d',curva(i,t,y)))
+      }
+      last = now
+      frame = window.requestAnimationFrame(tick)
+    }
+    zona.addEventListener('pointermove',mover,{passive:true})
+    zona.addEventListener('pointerdown',mover,{passive:true})
+    zona.addEventListener('pointerleave',salir)
+    zona.addEventListener('pointerup',salir)
+    window.addEventListener('acma:pause',pausa)
+    window.addEventListener('acma:resume',reanuda)
+    frame = window.requestAnimationFrame(tick)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      zona.removeEventListener('pointermove',mover)
+      zona.removeEventListener('pointerdown',mover)
+      zona.removeEventListener('pointerleave',salir)
+      zona.removeEventListener('pointerup',salir)
+      window.removeEventListener('acma:pause',pausa)
+      window.removeEventListener('acma:resume',reanuda)
+    }
+  }, [])
+  return <svg ref={ref} viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true" data-testid="ondas-portada" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none',zIndex:0,maskImage:'linear-gradient(90deg, transparent 12%, #000 65%)'}}>
+    {Array.from({length:11},(_,i) => <path key={i} d={curva(i,0,0)} fill="none" stroke="#ffe1e8" strokeWidth={1.2} opacity={.18+i*.035} vectorEffect="non-scaling-stroke" />)}
+  </svg>
 }
