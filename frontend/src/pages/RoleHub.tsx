@@ -9,15 +9,18 @@ const AREAS: Array<'Todos' | GrupoModulo> = [
   'Todos', 'Operación', 'Seguimiento', 'Administración', 'Finanzas y activos', 'Análisis',
 ]
 
+const normalizar = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-MX')
+const fecha = new Intl.DateTimeFormat('es-MX', {weekday: 'long', day: 'numeric', month: 'long'})
+
 /** Inicio real por rol: directorio compacto, sin métricas ficticias ni módulos sin permiso. */
 export function RoleHub() {
   const { usuario } = useAuth()
   const [buscar, setBuscar] = useState('')
   const [area, setArea] = useState<'Todos' | GrupoModulo>('Todos')
   const modulos = useMemo(() => usuario ? modulosDe(usuario.rol, usuario.modulos_habilitados) : [], [usuario?.rol, usuario?.modulos_habilitados])
-  const consulta = buscar.trim().toLocaleLowerCase('es-MX')
+  const consulta = normalizar(buscar.trim())
   const visibles = modulos.filter(m => (area === 'Todos' || m.grupo === area) &&
-    (!consulta || (m.nombre + ' ' + m.descripcion + ' ' + m.grupo).toLocaleLowerCase('es-MX').includes(consulta)))
+    (!consulta || normalizar(m.nombre + ' ' + m.descripcion + ' ' + m.grupo).includes(consulta)))
 
   if (!usuario) return null
   const disponibles = new Set(modulos.map(m => m.grupo)).size
@@ -29,24 +32,15 @@ export function RoleHub() {
     <div className="acma-hub space-y-6">
       <section className="acma-hub-portada acma-superficie-interactiva relative isolate overflow-hidden text-white" data-testid="portada-interactiva">
         <Particulas variante="panel" />
-        <div className="acma-hub-sombra" aria-hidden="true" />
-        <div className="relative z-10 grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-end lg:px-8 lg:py-7">
-          <div className="min-w-0">
-            <div className="mb-3 flex items-center gap-2 text-xs font-medium tracking-wide text-white/85">
-              <IconoAcma nombre="actividad" className="h-4 w-4" /> Centro de operaciones
-            </div>
-            <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">Hola, {primerNombre}</h1>
-            <p className="mt-2 text-sm text-white/85">Selecciona un módulo para continuar tu trabajo.</p>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              {recomendado && <Link to={recomendado.ruta} className="acma-hub-accion inline-flex min-h-11 items-center gap-2 px-4 text-sm font-semibold">
-                <IconoAcma nombre={recomendado.id} className="h-4 w-4" /> Ir a {recomendado.nombre}<IconoAcma nombre="flecha" className="h-4 w-4" />
-              </Link>}
-              <span className="inline-flex items-center gap-2 text-xs font-medium text-white/90"><IconoAcma nombre="escudo" className="h-4 w-4" />{NOMBRE_ROL[usuario.rol]}</span>
-            </div>
-          </div>
-          <div className="acma-hub-resumen flex items-center gap-5 text-white sm:gap-7">
-            <div><span className="block text-3xl font-semibold tabular-nums">{modulos.length}</span><span className="text-xs text-white/85">Módulos disponibles</span></div>
-            <div><span className="block text-3xl font-semibold tabular-nums">{disponibles}</span><span className="text-xs text-white/85">Áreas de trabajo</span></div>
+        <PlanoMecanico />
+        <div className="acma-saludo">
+          <p className="acma-fecha">{fecha.format(new Date())}</p>
+          <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">Hola, {primerNombre}</h1>
+          <div className="mt-5 flex flex-wrap items-center gap-4">
+            {recomendado && <Link to={recomendado.ruta} className="acma-hub-accion inline-flex min-h-11 items-center gap-3 px-4 text-sm font-bold">
+              Ir a {recomendado.nombre}<IconoAcma nombre="flecha" className="h-4 w-4" />
+            </Link>}
+            <span className="flex items-center gap-2 text-xs font-medium text-white/90"><IconoAcma nombre="escudo" className="h-4 w-4" />{NOMBRE_ROL[usuario.rol]}</span>
           </div>
         </div>
       </section>
@@ -59,17 +53,21 @@ export function RoleHub() {
       )}
 
       <section aria-labelledby="modulos" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="modulos" className="text-xl font-semibold tracking-tight text-slate-900">Módulos de trabajo</h2>
-          <span className="text-sm tabular-nums text-slate-500">{visibles.length} disponibles</span>
-        </div>
-        <div className="acma-hub-filtros">
+        <div className="acma-directorio-titulo">
+          <div>
+            <h2 id="modulos" className="text-xl font-bold tracking-tight text-slate-900">Módulos de trabajo</h2>
+            <p role="status" className="mt-1 text-xs tabular-nums text-slate-500">
+              {consulta || area !== 'Todos' ? `${visibles.length} de ${modulos.length} módulos` : `${modulos.length} módulos en ${disponibles} áreas`}
+            </p>
+          </div>
           <label className="acma-hub-buscar">
             <IconoAcma nombre="buscar" className="h-4 w-4 shrink-0 text-slate-400" />
             <span className="sr-only">Buscar módulos</span>
-            <input type="search" value={buscar} onChange={e => setBuscar(e.target.value)} placeholder="Buscar herramientas, folios, inventario..."
+            <input type="search" value={buscar} onChange={e => setBuscar(e.target.value)} placeholder="Buscar módulos…"
               className="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
           </label>
+        </div>
+        <div className="acma-hub-filtros">
           <div className="flex gap-4 overflow-x-auto" role="group" aria-label="Filtrar módulos por área">
             {AREAS.filter(g => g === 'Todos' || modulos.some(m => m.grupo === g)).map(grupo => (
               <button key={grupo} type="button" onClick={() => setArea(grupo)} aria-pressed={area === grupo}
@@ -82,7 +80,7 @@ export function RoleHub() {
             {grupos.map(grupo => <section key={grupo} aria-label={grupo} className="acma-hub-grupo">
               <div className="acma-hub-grupo-cabecera">
                 <h3 className="text-sm font-semibold text-slate-800">{grupo}</h3>
-                <span className="text-xs tabular-nums text-slate-500">{visibles.filter(m => m.grupo === grupo).length}</span>
+                <span className="text-xs font-semibold tabular-nums text-slate-500">{visibles.filter(m => m.grupo === grupo).length}</span>
               </div>
               <div className="acma-hub-directorio">
                 {visibles.filter(m => m.grupo === grupo).map(m => <TarjetaModulo key={m.id} modulo={m} />)}
@@ -113,5 +111,33 @@ function TarjetaModulo({ modulo }: { modulo: Modulo }) {
       </span>
       <IconoAcma nombre="flecha" className="acma-hub-flecha h-4 w-4 shrink-0" />
     </Link>
+  )
+}
+
+/** Vista técnica de un rodamiento. Los elementos giran alrededor de un mismo eje. */
+function PlanoMecanico() {
+  return (
+    <svg viewBox="0 0 520 236" className="acma-rodamiento" aria-hidden="true" fill="none" stroke="currentColor">
+      <g strokeWidth=".65" opacity=".52">
+        <path d="M10 118H520M320 0v236" strokeDasharray="13 4 2 4" />
+        <path d="M230 18H96l-18 18h-54m206 182H96l-18-18h-54M106 18v200m-5-195 10-10m-10 210 10-10M430 41h67m-67 154h67M486 41v154m-5-149 10-10m-10 164 10-10" />
+        <circle cx="320" cy="118" r="144" strokeDasharray="4 5" />
+      </g>
+      <g transform="translate(320 118)">
+        {[115,110,92,88,58,53,39,37].map(r => <circle key={r} r={r} strokeWidth={r===92 || r===53 ? 2 : 1}/>)}
+        <g className="acma-corona">
+          {Array.from({length:12}, (_,i) => (
+            <g key={i} transform={'rotate(' + i*30 + ')'}>
+              <circle cy="-73" r="14" fill="currentColor" fillOpacity=".14" />
+              <path d="M-9-73a9 9 0 0 1 9-9" />
+              <circle cy="-101" r="4" /><path d="M-7-101H7M0-108v14" strokeWidth=".55" />
+              <path d="M-15-54l-8-32M15-54l8-32" opacity=".6" />
+            </g>
+          ))}
+        </g>
+        <path d="M-81 81a115 115 0 0 1 0-162M81-81a115 115 0 0 1 0 162" strokeWidth="3" />
+        <path d="M-145 0h290M0-132v264" strokeDasharray="8 4 2 4" strokeWidth=".65" />
+      </g>
+    </svg>
   )
 }

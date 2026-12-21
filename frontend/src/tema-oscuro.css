@@ -1,3 +1,4 @@
+@import '../astro/operacion.css';
 
 /* Apariencia: los colores corporativos se conservan. No invertir fotos, mapas ni documentos. */
 .acma-tema-opcion { background: transparent; }

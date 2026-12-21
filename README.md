@@ -1,6 +1,8 @@
 # ACMA — Gestión de mantenimiento
 
-Proyecto de gestión de mantenimiento con **React + FastAPI + PostgreSQL/Supabase** y aplicación Android mediante **Flutter WebView**.
+Plataforma de mantenimiento con **Astro y React**, servidor **Granian (Rust)**, servicios **FastAPI**, cálculos en Rust y la misma base **PostgreSQL/Supabase**. Android utiliza Flutter WebView.
+
+[Arquitectura, pruebas y reversión de la migración a Astro y Rust](docs/migracion-astro-rust.md)
 
 El repositorio contiene el código de la plataforma, sus migraciones, pruebas, los scripts necesarios para desarrollo y las instrucciones de despliegue. Los datos de producción permanecen en Supabase.
 
