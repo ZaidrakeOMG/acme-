@@ -40,7 +40,7 @@ function nombreActual(modulos: Modulo[], pathname: string, search: string): stri
   const encontrados = modulos.filter(m => {
     const ruta = m.ruta.split('?')[0]
     return pathname === ruta || pathname.startsWith(ruta + '/')
-  }).sort((a, b) => b.ruta.split('?')[0].length - a.ruta.split('?')[0].length)
+  }).sort((a, b) => (b.ruta.split('?')[0] ?? '').length - (a.ruta.split('?')[0] ?? '').length)
   return encontrados[0]?.nombre ?? 'Espacio de trabajo'
 }
 
