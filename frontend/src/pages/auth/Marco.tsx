@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Aviso } from '../../components/ui'
-import { useMovimiento } from '../../services/temaApariencia'
+import { cambiarMovimiento, useMovimiento } from '../../services/temaApariencia'
 
 /** Las etapas de autenticación comparten presentación y conservan el mismo formulario y la sesión. */
 export function MarcoAuth({ error, children }: { error?: string | null; children: ReactNode }) {
@@ -16,17 +16,17 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
     const mover = (e: PointerEvent) => { const r = zona.getBoundingClientRect(); tx = (e.clientX-r.left-r.width/2)/r.width*70; ty = (e.clientY-r.top-r.height/2)/r.height*70 }
     const salir = () => { tx = 0; ty = 0 }
     const tick = (t: number) => {
-      if (!document.hidden && movimiento !== 'reducido' && !media.matches) {
-        angulo = (angulo + Math.min(50, anterior ? t-anterior : 0)*.018)%360
+      if (!document.hidden && (movimiento === 'animado' || (movimiento === 'sistema' && !media.matches))) {
+        angulo = (angulo + Math.min(50, anterior ? t-anterior : 0)*.045)%360
         x += (tx-x)*.075; y += (ty-y)*.075
         orbita?.setAttribute('transform', `translate(${x} ${y}) rotate(${angulo} 320 320)`)
       }
       anterior = t
       frame = requestAnimationFrame(tick)
     }
-    zona.addEventListener('pointermove', mover, { passive: true }); zona.addEventListener('pointerleave', salir)
+    window.addEventListener('pointermove', mover, { passive: true }); zona.addEventListener('pointerleave', salir)
     frame = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(frame); zona.removeEventListener('pointermove', mover); zona.removeEventListener('pointerleave', salir) }
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('pointermove', mover); zona.removeEventListener('pointerleave', salir) }
   }, [movimiento])
   return (
     <main className="acma-acceso" data-movimiento={movimiento}>
@@ -50,7 +50,7 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
           <circle cx="320" cy="320" r="94" stroke="currentColor" strokeOpacity=".35" strokeDasharray="2 8" />
           <circle cx="320" cy="320" r="4" fill="#fff1e9" />
         </svg>
-        <div className="acma-acceso-editorial-top"><span>ACMA</span><span>GESTIÓN DE MANTENIMIENTO</span></div>
+        <div className="acma-acceso-editorial-top"><span>ACMA</span><button type="button" onClick={() => cambiarMovimiento(movimiento === 'animado' ? 'reducido' : 'animado')} style={{ border: '1px solid #ffffff55', borderRadius: 6, padding: '8px 12px', color: 'inherit', cursor: 'pointer' }}>{movimiento === 'animado' ? 'Pausar animación' : 'Activar animación'}</button></div>
         <div className="acma-acceso-editorial-copy">
           <span className="acma-acceso-kicker">OPERACIÓN · CONTROL · CONTINUIDAD</span>
           <p>El mantenimiento,<br />en movimiento.</p>
