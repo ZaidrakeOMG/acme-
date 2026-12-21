@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Particulas } from './Particulas'
 import { Aviso } from '../../components/ui'
 import { useMovimiento } from '../../services/temaApariencia'
 
@@ -19,7 +20,9 @@ export function MarcoAuth({ error, children }: { error?: string | null; children
           </div>
         </div>
       </div>
-      <div className="acma-acceso-foto" aria-hidden="true" />
+      <div className="acma-acceso-foto acma-superficie-interactiva" aria-hidden="true" style={{ position: 'relative', overflow: 'hidden', isolation: 'isolate', background: 'linear-gradient(145deg, #480a1b, #a30e35 58%, #d43b57)' }}>
+        <Particulas variante="acceso" />
+      </div>
     </main>
   )
 }
