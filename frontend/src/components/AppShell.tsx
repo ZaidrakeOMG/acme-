@@ -376,7 +376,7 @@ function AppShellContenido() {
             </button>
             <div className="min-w-0">
               <p className="hidden truncate text-[11px] font-semibold uppercase tracking-[.12em] text-slate-500 sm:block">{usuario.tema?.prestador ?? 'ACMA'}</p>
-              <p className="line-clamp-2 text-sm font-bold leading-tight text-[#28262b] sm:text-lg">{titulo}</p>
+              <p className="line-clamp-2 text-sm font-bold leading-tight text-slate-900 sm:text-lg">{titulo}</p>
             </div>
           </div>
 
