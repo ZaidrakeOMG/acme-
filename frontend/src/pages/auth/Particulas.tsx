@@ -33,16 +33,6 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
     let ultimoDibujo = 0
     const movil = window.matchMedia?.('(pointer: coarse)')?.matches ?? false
     let tiempo = 0
-    const ondas = Array.from(svg.querySelectorAll<SVGPathElement>('[data-onda]'))
-    const dibujarOndas = (t: number) => {
-      ondas.forEach((onda, i) => {
-        const y = alto * (.40 + i * .025)
-        const fase = t * .65 + i * .12
-        const a = Math.sin(fase) * 38
-        const b = Math.cos(fase * .8) * 45
-        onda.setAttribute('d', `M -80 ${y + 48} C ${ancho*.2} ${y + 65 + a}, ${ancho*.3} ${y - 110 + b}, ${ancho*.52} ${y - 46 + a} S ${ancho*.8} ${y + 100 + b}, ${ancho+80} ${y - 65}`)
-      })
-    }
     const grupos = Array.from(svg.querySelectorAll<SVGGElement>('.acma-polvo-luz'))
     const activo = () => primerPlano && intersecta && !document.hidden
     const animar = () => movimientoActual() === 'animado' ||
@@ -62,7 +52,6 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       // El fondo ornamental no necesita 60/120 dibujos por segundo en pantallas táctiles.
       if (!movil || ahora - ultimoDibujo >= 66) {
         dibujarParticulas(tiempo)
-        dibujarOndas(tiempo)
         ultimoDibujo = ahora
       }
       animacion = requestAnimationFrame(tick)
@@ -78,7 +67,6 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
       }
       if (!animar()) {
         grupos.forEach(g => g.removeAttribute('transform'))
-        dibujarOndas(0)
       }
     }
 
@@ -183,13 +171,6 @@ export function Particulas({ variante = 'acceso' }: { variante?: 'panel' | 'acce
         <stop offset="1" stopColor="#fff0f3" stopOpacity="0" />
       </radialGradient>
     </defs>
-    {<g fill="none" stroke="#ffd9e2" strokeWidth="1.15">
-      {Array.from({ length: 14 }, (_, i) => {
-        const y = alto * (.40 + i * .025)
-        return <path key={i} data-onda="" opacity={.14 + i * .019}
-          d={`M -80 ${y + 48} C ${ancho*.2} ${y + 65}, ${ancho*.3} ${y - 110}, ${ancho*.52} ${y - 46} S ${ancho*.8} ${y + 100}, ${ancho+80} ${y - 65}`} />
-      })}
-    </g>}
     <g data-particulas-reactivas="">
     {Array.from({ length: 3 }, (_, grupo) => <g key={grupo} className={'acma-polvo-luz acma-polvo-' + grupo}>
       {puntos.map((p,i) => i % 3 === grupo ? <circle key={i} data-punto="" data-radio={p.r}
