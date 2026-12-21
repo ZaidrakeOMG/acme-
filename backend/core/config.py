@@ -25,6 +25,7 @@ class Configuracion(BaseSettings):
     )
 
     acma_entorno: str = "desarrollo"
+    acma_calculos: str = "python"  # python | comparar | rust (extensión opcional)
 
     database_url: str
     # La instalación Supabase usa el esquema privado acma; Docker original usa public.

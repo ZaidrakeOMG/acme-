@@ -34,6 +34,7 @@ from fastapi import Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import config
 from core.dependencias import Actor
 from core.errors import ErrorAPI, no_encontrado, prohibido
 from core.rls import CONTEXTO_SISTEMA, fijar_contexto
@@ -44,7 +45,7 @@ from models.criticidad import (
     DIMENSIONES, ActivoCriticidad, CriticidadConfiguracion, CriticidadEvaluacion, MotivoEvaluacion, OrigenCriticidad,
 )
 from models.folios import EstadoFolio, Folio, TipoFolio
-from services import auditoria, notificaciones
+from services import auditoria, motor_nativo, notificaciones
 
 log = logging.getLogger("acma.criticidad")
 CERO = Decimal("0")
@@ -168,19 +169,30 @@ async def guardar_configuracion(db: AsyncSession, actor: Actor, tenant_id: UUID,
 
 def impacto_ponderado(dimensiones: dict[str, Any], pesos: dict[str, Any]) -> Decimal:
     """Σ (dimensión × peso) ÷ 100. Con los pesos de §6.9.3 y dimensiones 1–5, queda entre 1.00 y 5.00."""
-    total = CERO
+    valores, porcentajes = [], []
     for d in DIMENSIONES:
         valor = Decimal(str(dimensiones.get(d, 1)))
         if not Decimal("1") <= valor <= Decimal("5"):
             raise ErrorAPI(422, "DIMENSION_INVALIDA", f"La dimensión {d} va de 1 a 5 (llegó {valor})")
-        total += valor * Decimal(str(pesos.get(d, 0)))
-    return (total / Decimal("100")).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+        valores.append(valor)
+        porcentajes.append(Decimal(str(pesos.get(d, 0))))
+    nativo = motor_nativo.calcular("impacto", valores, porcentajes)
+    if nativo is not None and config.acma_calculos == "rust":
+        return nativo
+    total = sum((v * p for v, p in zip(valores, porcentajes)), CERO)
+    original = (total / Decimal("100")).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+    return motor_nativo.seleccionar("impacto", nativo, original)
 
 
 def indice_de(probabilidad: Decimal, impacto: Decimal) -> Decimal:
     """(probabilidad × impacto) ÷ 25 × 100. El producto máximo es 25 (5×5), así que el índice llega a 100."""
-    bruto = Decimal(str(probabilidad)) * Decimal(str(impacto))
-    return (bruto / Decimal("25") * Decimal("100")).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+    p, i = Decimal(str(probabilidad)), Decimal(str(impacto))
+    nativo = motor_nativo.calcular("indice", [p, i])
+    if nativo is not None and config.acma_calculos == "rust":
+        return nativo
+    bruto = p * i
+    original = (bruto / Decimal("25") * Decimal("100")).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+    return motor_nativo.seleccionar("indice", nativo, original)
 
 
 def nivel_de(indice: Decimal, rangos: list[dict[str, Any]] | None = None) -> str:

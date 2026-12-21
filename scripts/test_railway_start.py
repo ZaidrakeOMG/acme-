@@ -77,6 +77,17 @@ class RailwayStart(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ACMA_ENTORNO"):
             mod.preparar_entorno(e)
 
+    def test_main_granian_usa_asgi_ws_y_mismo_puerto(self):
+        e = entorno()
+        e.update(RAILWAY_PUBLIC_DOMAIN="acma.up.railway.app", PORT="5678",
+                 UVICORN_WORKERS="2", ACMA_SERVIDOR="granian")
+        with patch.dict(mod.os.environ, e, clear=True), patch.object(mod.os, "execvp") as ejecutar:
+            self.assertEqual(mod.main(), 0)
+            ejecutar.assert_called_once_with("granian", [
+                "granian", "--interface", "asgi", "--ws", "--host", "0.0.0.0",
+                "--port", "5678", "--workers", "2", "servidor_asgi:app",
+            ])
+
     def test_main_lanza_uvicorn_con_puerto_railway(self):
         e = entorno()
         e["RAILWAY_PUBLIC_DOMAIN"] = "acma.up.railway.app"

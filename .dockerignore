@@ -25,3 +25,5 @@ scripts/
 *.bak
 *.rar
 *.zip
+frontend/.astro/
+rust/motor/target/

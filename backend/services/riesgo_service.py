@@ -31,7 +31,7 @@ from models.criticidad import (
 )
 from models.folios import EstadoFolio, Folio, TipoFolio
 from models.formularios import FormularioRespuesta, OrigenRespuesta
-from services import auditoria
+from services import auditoria, motor_nativo
 
 log = logging.getLogger("acma.riesgo")
 DIAS_MINIMOS_EFECTIVIDAD = 90
@@ -41,20 +41,24 @@ MESES_VENTANA = 6
 SEVERIDAD_POR_CLAVE = {"muy_baja": 1, "baja": 2, "media": 3, "alta": 4, "critica": 5}
 
 
+def _riesgo(severidad: int, frecuencia: int, deteccion: int | None = None) -> tuple[int, str]:
+    s, f, d = int(severidad), int(frecuencia), int(deteccion) if deteccion else 1
+
+    def original():
+        producto = s * f
+        categoria = "critico" if producto >= 16 else "alto" if producto >= 10 else "medio" if producto >= 5 else "bajo"
+        return producto * d, categoria
+
+    return motor_nativo.ejecutar("riesgo", lambda: (s, f, d), original)
+
+
 def nivel_riesgo(severidad: int, frecuencia: int, deteccion: int | None = None) -> int:
-    return int(severidad) * int(frecuencia) * (int(deteccion) if deteccion else 1)
+    return _riesgo(severidad, frecuencia, deteccion)[0]
 
 
 def categoria_riesgo(severidad: int, frecuencia: int) -> str:
-    """Categoría de la matriz 5×5, siempre con severidad × frecuencia para que sea comparable entre clientes."""
-    producto = int(severidad) * int(frecuencia)
-    if producto >= 16:
-        return "critico"
-    if producto >= 10:
-        return "alto"
-    if producto >= 5:
-        return "medio"
-    return "bajo"
+    """La categoría solo toma severidad y frecuencia, incluso si se capturó detección."""
+    return _riesgo(severidad, frecuencia)[1]
 
 
 def _fecha(valor: Any) -> date | None:

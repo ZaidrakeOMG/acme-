@@ -1,0 +1,25 @@
+---
+import Aplicacion from '../layouts/Aplicacion.astro'
+import { MODULOS } from '../../src/config/modulos'
+
+export function getStaticPaths() {
+  // Contratos y cumplimiento de SLA comparten el documento y se distinguen
+  // por la consulta. Nunca se generan archivos por usuario, empresa o folio.
+  const rutas = new Map<string, string>()
+  for (const modulo of MODULOS) {
+    const ruta = modulo.ruta.split('?')[0].slice(1)
+    if (!rutas.has(ruta)) rutas.set(ruta, modulo.nombre)
+  }
+  for (const [ruta, nombre] of Object.entries({
+    seguridad: 'Configuración', 'mi-ubicacion': 'Privacidad y ubicación',
+    restablecer: 'Restablecer contraseña', sincronizacion: 'Sincronización',
+    'formularios/plantillas': 'Plantillas', 'formularios/constructor': 'Constructor de formularios',
+    'folios/nuevo': 'Nuevo folio', 'folios/aprobaciones': 'Aprobaciones',
+    'bi/reportes': 'Reportes', 'preventivos/planes': 'Planes preventivos',
+    'preventivos/autorizaciones': 'Autorizaciones', 'campo/manuales': 'Manuales',
+    'campo/lectura': 'Registrar lectura', 'campo/nuevo': 'Nuevo folio de campo',
+  })) rutas.set(ruta, nombre)
+  return Array.from(rutas, ([ruta, titulo]) => ({ params: { ruta }, props: { titulo } }))
+}
+---
+<Aplicacion titulo={Astro.props.titulo} />

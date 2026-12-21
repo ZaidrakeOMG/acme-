@@ -22,7 +22,7 @@ if not exist "backend\.venv\Scripts\python.exe" (
 )
 where npm >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR 02] No se encontro npm. Instala Node.js 22 o superior.
+  echo [ERROR 02] No se encontro npm. Instala Node.js 24 LTS.
   goto :error
 )
 if not exist "backend\.venv\Scripts\python.exe" (
@@ -82,9 +82,17 @@ if errorlevel 1 (
 popd
 
 echo.
-echo [4/5] Compilando React ORIGINAL...
+echo [4/5] Compilando Astro y React...
 pushd frontend
-if not exist node_modules (
+rem La instalacion anterior a Astro ya puede tener node_modules.
+node -e "const [major,minor,patch]=process.versions.node.split('.').map(Number); process.exit(major>22 || (major===22 && (minor>23 || (minor===23 && patch>=4))) ? 0 : 1)"
+if errorlevel 1 (
+  popd
+  echo [ERROR 08] Astro requiere Node.js 22.23.4 o superior. Instala Node.js 24 LTS.
+  goto :error
+)
+node -e "for(const p of ['astro','@vite-pwa/astro','@fontsource-variable/manrope']) require('node:fs').accessSync('node_modules/'+p+'/package.json')" >nul 2>nul
+if errorlevel 1 (
   call npm ci
   if errorlevel 1 (
     popd
@@ -95,7 +103,7 @@ if not exist node_modules (
 call npm run build
 if errorlevel 1 (
   popd
-  echo [ERROR 09] Fallo React build, mira el mensaje anterior.
+  echo [ERROR 09] Fallo la compilacion de Astro y React, mira el mensaje anterior.
   goto :error
 )
 popd

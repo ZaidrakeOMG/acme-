@@ -4,7 +4,8 @@
 # Construir desde la raíz del repositorio:
 #   docker build -f frontend/Dockerfile -t acma-web:0.1.0 .
 
-FROM node:22.14.0-alpine AS compilacion
+FROM node:24.24.0-alpine AS compilacion
+ENV ASTRO_TELEMETRY_DISABLED=1
 
 WORKDIR /app
 # Primero el manifiesto: si no cambia, la capa de dependencias se reutiliza.

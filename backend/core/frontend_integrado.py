@@ -1,4 +1,4 @@
-"""Sirve el build React desde FastAPI sin modificar pantallas ni endpoints."""
+"""Sirve los documentos de Astro y el cliente de ACMA bajo el mismo origen."""
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -23,6 +23,17 @@ class SPAStaticFiles(StaticFiles):
         es_archivo = bool(Path(path).suffix)
 
         if scope.get("method", "GET") in {"GET", "HEAD"} and respuesta.status_code == 404 and not reservado and not es_archivo:
+            # Astro crea /folios.html y /preventivos/calendario.html. Las URL
+            # originales no llevan extensión y conservan consulta y barra final.
+            # StaticFiles valida el directorio y los permisos de cada archivo.
+            try:
+                documento = await super().get_response(path.rstrip("/") + ".html", scope)
+            except HTTPException as error:
+                if error.status_code != 404:
+                    raise
+            else:
+                if documento.status_code != 404:
+                    return documento
             return await super().get_response("index.html", scope)
         return respuesta
 

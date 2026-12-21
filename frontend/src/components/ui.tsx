@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { forwardRef, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { IconoAcma } from './IconosAcma'
 
 type Variante = 'primario' | 'secundario' | 'peligro' | 'fantasma'
@@ -25,17 +25,46 @@ interface PropsCampo extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Campo = forwardRef<HTMLInputElement, PropsCampo>(function Campo({ etiqueta, error, id, ...props }, ref) {
-  const idCampo = id ?? props.name
+  const idGenerado = useId()
+  const idCampo = id ?? props.name ?? idGenerado
+  const [mostrar, setMostrar] = useState(false)
+  const esClaveActual = props.type === 'password' && props.autoComplete === 'current-password'
+  const entrada = (
+    <input
+      ref={ref}
+      id={idCampo}
+      aria-invalid={error ? true : undefined}
+      className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-sm sm:text-sm outline-none transition focus:border-primario focus:ring-[3px] focus:ring-primario/10"
+      {...props}
+      style={esClaveActual ? { ...props.style, paddingRight: '3rem' } : props.style}
+      type={esClaveActual && mostrar ? 'text' : props.type}
+    />
+  )
+  if (esClaveActual) {
+    return (
+      <div className="text-sm">
+        <label htmlFor={idCampo} className="mb-1 block font-medium text-slate-700">{etiqueta}</label>
+        <div className="relative">
+          {entrada}
+          <button type="button" aria-label={mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            className="absolute inset-y-0 right-0 grid w-12 place-items-center text-slate-500 hover:text-primario"
+            onClick={() => setMostrar(v => !v)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+              strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {mostrar && <path d="M3 3l18 18" />}
+            </svg>
+          </button>
+        </div>
+        {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
+      </div>
+    )
+  }
   return (
     <label className="block text-sm" htmlFor={idCampo}>
       <span className="mb-1 block font-medium text-slate-700">{etiqueta}</span>
-      <input
-        ref={ref}
-        id={idCampo}
-        aria-invalid={error ? true : undefined}
-        className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-sm sm:text-sm outline-none transition focus:border-primario focus:ring-[3px] focus:ring-primario/10"
-        {...props}
-      />
+      {entrada}
       {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
     </label>
   )
