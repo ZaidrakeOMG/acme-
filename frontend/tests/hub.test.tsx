@@ -14,14 +14,9 @@ async function entrarComo(rol: Rol, extra: Partial<PerfilConTema> = {}, ruta = '
 }
 
 describe('RoleHub', () => {
-  it('el motor mueve las partículas de forma autónoma y pausa al pasar a segundo plano', async () => {
-    const { cambiarMovimiento, movimientoActual } = await import('../src/services/temaApariencia')
-    expect(movimientoActual()).toBe('animado')
-    // El efecto arranca de fábrica incluso si el dispositivo solicita menos movimiento.
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('prefers-reduced-motion'), media: query,
-      addEventListener: () => {}, removeEventListener: () => {},
-    }))
+  it('las ondas se mueven y se pausan en segundo plano', async () => {
+    const { cambiarMovimiento } = await import('../src/services/temaApariencia')
+    cambiarMovimiento('animado')
     let siguiente = 0
     const frames = new Map<number, FrameRequestCallback>()
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.set(++siguiente, cb); return siguiente })
@@ -29,58 +24,25 @@ describe('RoleHub', () => {
     const avanzar = (t: number) => { const lote = [...frames.values()]; frames.clear(); lote.forEach(cb => cb(t)) }
     try {
       await entrarComo('superadmin')
-      const svg = (await screen.findByTestId('portada-interactiva')).querySelector('svg.acma-ondas-ary')!
-      const onda = svg.querySelector('.acma-polvo-luz')!
-      expect(svg).toHaveAttribute('data-movimiento', 'animado')
+      const svg = await screen.findByTestId('ondas-portada')
+      expect(svg.querySelectorAll('path')).toHaveLength(11)
+      expect(svg.querySelectorAll('circle')).toHaveLength(0)
+      const onda = svg.querySelector('path')!
       avanzar(100)
-      const inicio = onda.getAttribute('transform')
+      const inicio = onda.getAttribute('d')
       avanzar(200)
-      expect(onda.getAttribute('transform')).not.toBe(inicio)
+      expect(onda.getAttribute('d')).not.toBe(inicio)
       window.dispatchEvent(new Event('acma:pause'))
-      expect(svg).toHaveAttribute('data-movimiento', 'reducido')
-      const pausa = onda.getAttribute('transform')
+      const pausa = onda.getAttribute('d')
       avanzar(300)
-      expect(onda.getAttribute('transform')).toBe(pausa)
+      expect(onda.getAttribute('d')).toBe(pausa)
       window.dispatchEvent(new Event('acma:resume'))
-      expect(svg).toHaveAttribute('data-movimiento', 'animado')
+      avanzar(400)
+      avanzar(500)
+      expect(onda.getAttribute('d')).not.toBe(pausa)
     } finally {
-      cambiarMovimiento('animado')
       raf.mockRestore(); cancel.mockRestore()
     }
-  })
-
-  it('la portada tiene partículas y luces sin controles manuales, y reacciona al puntero', async () => {
-    await entrarComo('superadmin')
-    const portada = await screen.findByTestId('portada-interactiva')
-    expect(portada.querySelector('svg.acma-ondas-ary')).toHaveAttribute('data-efecto', 'ary-motor-v3')
-    expect(portada).not.toHaveAttribute('data-interaccion')
-    expect(screen.queryByRole('button', { name: 'Activar animación' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Pausar animación' })).not.toBeInTheDocument()
-    const svg = portada.querySelector('svg.acma-ondas-ary')!
-    // jsdom no implementa la geometría SVG; simular una transformación identidad.
-    Object.defineProperty(svg, 'getScreenCTM', { configurable: true, value: () => ({ inverse: () => ({}) }) })
-    Object.defineProperty(svg, 'createSVGPoint', { configurable: true, value: () => ({
-      x: 0, y: 0, matrixTransform() { return { x: this.x, y: this.y } },
-    }) })
-    let pintar: FrameRequestCallback | undefined
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { pintar = cb; return 1 })
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    expect(svg.querySelectorAll('path, line')).toHaveLength(0)
-    expect(svg.querySelectorAll('[data-punto]')).toHaveLength(76)
-    const nodo = svg.querySelector('[data-punto]')!
-    const inicial = nodo.getAttribute('r')
-    const evento = new Event('pointermove', { bubbles: true })
-    Object.defineProperties(evento, { clientX: { value: Number(nodo.getAttribute('cx')) }, clientY: { value: Number(nodo.getAttribute('cy')) } })
-    portada.dispatchEvent(evento)
-    expect(pintar).toBeDefined()
-    pintar?.(0)
-    expect(portada).toHaveAttribute('data-interaccion', 'activa')
-    expect(Number(nodo.getAttribute('r'))).toBeGreaterThan(Number(inicial))
-    expect(svg.querySelector('[data-luz]')).toHaveAttribute('cx', String(nodo.getAttribute('cx')))
-    expect(svg.querySelector('[data-luz]')).toHaveAttribute('r', '210')
-    fireEvent.pointerLeave(portada)
-    expect(portada).not.toHaveAttribute('data-interaccion')
-    expect(nodo).toHaveAttribute('r', inicial)
   })
 
   it('superadmin ve los 27 módulos de Fase 1 y todos son enlaces construidos', async () => {
